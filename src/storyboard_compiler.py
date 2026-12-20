@@ -35,14 +35,14 @@ _NUMBERED_RE = re.compile(r"^\s*\d+\s*[\).:-]\s+")
 _SPEAKER_RE = re.compile(r"^(juan|maria|narrator)\s*:\s*", re.IGNORECASE)
 
 _DANGER_WORDS: set[str] = {
-    "midnight", "three", "knock", "knocks", "scratch", "scratches", "blood",
+    "midnight", "knock", "knocks", "scratch", "scratches", "blood",
     "blind", "breath", "breathing", "dead", "die", "lock", "run", "sprint",
-    "salt", "dark", "darkness", "behind", "above", "below", "crack", "open",
+    "salt", "dark", "darkness", "crack", "open", "killed", "stopped", "barking",
     "manananggal", "aswang", "kapre", "white", "lady", "veil", "balete",
     "smoke", "cigar", "ash", "ember", "shadow", "eyes", "scream", "whisper",
-    "not", "never", "stop", "door", "roof", "tin", "bars", "steel", "alone",
+    "stop", "door", "roof", "tin", "bars", "steel", "alone", "corrugated",
     "cold", "candle", "chapel", "highway", "waiting", "shed", "fog", "voice",
-    "banana", "grave", "claw", "wing", "wings", "torn", "tore", "bite",
+    "grave", "claw", "wing", "wings", "torn", "tore", "bite", "seam",
 }
 
 STORYBOARD_TEMPLATES: list[dict[str, Any]] = [
@@ -144,13 +144,21 @@ def _has_any_word(text: str, terms: tuple[str, ...]) -> bool:
 
 def _pick_background(text_lower: str, tag_lower: str) -> str:
     combined = f"{tag_lower} {text_lower}"
+    if _has_any_word(combined, ("banana", "lower half", "sagingan")):
+        return "banana_grove_moonlit.png"
+    if _has_any_word(combined, ("steel bars", "rehas", "barred", "choice a")):
+        return "barred_steel_window.png"
+    if _has_any_word(combined, ("seam", "ceiling", "first scratch")):
+        return "tin_ceiling_closeup.png"
+    if _has_any_word(combined, ("lantern", "barangay")):
+        return "barangay_street_lantern.png"
     if _has_any_word(combined, ("balete", "forest", "woods", "branch", "branches", "root", "roots", "jungle", "kapre")):
         return "balete_forest_midnight.png"
     if _has_any_word(combined, ("highway", "road", "waiting shed", "shed", "streetlight", "street light", "jeep", "tricycle", "windshield", "engine", "bridge")):
         return "provincial_highway_fog.png"
     if _has_any_word(combined, ("chapel", "church", "altar", "candle", "candles", "corridor", "hallway", "hospital", "school")):
         return "abandoned_chapel_corridor.png"
-    if _has_any_word(combined, ("roof", "tin", "rafter", "rafters", "nipa", "hut", "ceiling", "scratch", "scratches", "manananggal")):
+    if _has_any_word(combined, ("roof", "tin", "rafter", "rafters", "nipa", "hut", "scratch", "scratches", "manananggal")):
         return "nipa_hut_tin_roof.png"
     if _has_any_word(combined, ("radio", "bunker", "frequency", "broadcast", "monitor")):
         return "bunker_radio_room.png"
@@ -261,48 +269,59 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
             speed = 0.96
             pause = 0.32
 
-        # Characters
+        # Characters (v2 rigged expressions + eye targets + props)
         characters: list[dict[str, Any]]
         if is_jumpscare and monster:
-            characters = [{"char_id": monster, "position": "center", "scale": 1.12, "expression": "alert"}]
+            characters = [{"char_id": monster, "position": "center", "scale": 1.12, "expression": "wide_panic", "eye_target": "look_camera", "prop": "none"}]
         elif is_split:
             characters = [
-                {"char_id": "maria", "position": "left", "scale": 0.90, "expression": "scared"},
-                {"char_id": "juan", "position": "right", "scale": 0.90, "expression": "alert"},
+                {"char_id": "maria", "position": "left", "scale": 0.90, "expression": "dread", "eye_target": "look_up_roof", "prop": "none"},
+                {"char_id": "juan", "position": "right", "scale": 0.90, "expression": "dread", "eye_target": "look_up_roof", "prop": "flashlight"},
             ]
         elif is_whisper:
-            characters = [{"char_id": "maria" if speaker == "maria" else "juan", "position": "center", "scale": 1.02, "expression": "scared"}]
+            characters = [{"char_id": "maria" if speaker == "maria" else "juan", "position": "center", "scale": 1.02, "expression": "whisper_tense", "eye_target": "look_up_roof", "prop": "warning_hand"}]
         elif speaker == "maria":
-            characters = [{"char_id": "maria", "position": "center", "scale": 1.0, "expression": "alert"}]
+            characters = [{"char_id": "maria", "position": "center", "scale": 1.0, "expression": "dread", "eye_target": "look_camera", "prop": "none"}]
         else:
-            characters = [{"char_id": "juan", "position": "center", "scale": 1.0, "expression": "alert"}]
+            characters = [{"char_id": "juan", "position": "center", "scale": 1.0, "expression": "dread", "eye_target": "look_camera", "prop": "lantern" if idx == 0 else "flashlight"}]
 
         # Camera & Lighting
+        has_ab_dilemma = is_last and bool(re.search(r"\bdecide\b.*\bor\b", body_lower))
         if is_jumpscare:
-            camera = {"effect": "jumpscare_lunge", "intensity": 0.16}
-            lighting = {"fog_density": 0.28, "darkness_level": 0.30, "flashlight_sweep": False, "impact_flash_at_sec": 1.35}
+            camera = {"effect": "crash_zoom", "intensity": 0.18, "dutch_deg": -3.5}
+            lighting = {"fog_density": 0.28, "darkness_level": 0.28, "flashlight_sweep": False, "impact_flash_at_sec": 0.9}
             transition = "glitch_cut"
-            sfx = [{"sfx_id": "rafter_impact.wav", "offset_sec": 1.35, "gain_db": -2.5}, {"sfx_id": "heartbeat.wav", "offset_sec": 2.4, "gain_db": -6.0}]
+            sfx = [{"sfx_id": "roof_breach_boom.wav", "offset_sec": 0.9, "gain_db": -2.5}, {"sfx_id": "heartbeat.wav", "offset_sec": 2.1, "gain_db": -6.0}]
         elif is_whisper:
-            camera = {"effect": "slow_zoom_in", "intensity": 0.10}
+            camera = {"effect": "slow_push_in", "intensity": 0.10}
             lighting = {"fog_density": 0.34, "darkness_level": 0.42, "flashlight_sweep": True}
             transition = "fade_black"
             sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.25, "gain_db": -7.5}]
         elif is_split:
-            camera = {"effect": "pan_right", "intensity": 0.07}
+            camera = {"effect": "pan_right", "intensity": 0.08}
             lighting = {"fog_density": 0.24, "darkness_level": 0.28, "flashlight_sweep": True}
             transition = "glitch_cut"
-            sfx = [{"sfx_id": "tin_roof_scratch.wav" if "roof" in bg else "radio_static.wav", "offset_sec": 0.4, "gain_db": -7.0}]
+            sfx = [{"sfx_id": "tin_roof_scratch.wav" if "roof" in bg else "wood_rafter_creak.wav", "offset_sec": 0.4, "gain_db": -6.5}]
         else:
-            camera = {"effect": "slow_zoom_in" if idx % 2 == 0 else "handheld_tremor", "intensity": 0.07}
+            camera = {"effect": "slow_push_in" if idx % 2 == 0 else "handheld_tremor", "intensity": 0.08}
             lighting = {"fog_density": 0.28, "darkness_level": 0.24, "flashlight_sweep": "flashlight" in tag_str}
             transition = "fade_black"
             sfx = [{"sfx_id": "heavy_knock.wav", "offset_sec": 0.35, "gain_db": -5.5}] if idx == 0 else []
 
+        ending_choice = {
+            "enabled": has_ab_dilemma,
+            "option_a_label": "[A] CHOICE A",
+            "option_b_label": "[B] CHOICE B",
+            "cta_text": "COMMENT A OR B",
+            "option_a_trigger_word": "salt" if "salt" in body_lower else "drop",
+            "option_b_trigger_word": "sprint" if "sprint" in body_lower else "bolt",
+            "sting_tail_sec": 1.20,
+        }
+
         # Split screen panel A contrasting background
-        panel_a_bg = "sari_sari_midnight.png" if bg != "sari_sari_midnight.png" else "bunker_radio_room.png"
+        panel_a_bg = "barred_steel_window.png" if bg != "barred_steel_window.png" else "sari_sari_midnight.png"
         split_spec = {
-            "enabled": is_split,
+            "enabled": False,
             "layout": "top_bottom",
             "panel_a_background": panel_a_bg if is_split else None,
             "panel_a_char_id": "juan" if is_split else None,
@@ -321,20 +340,24 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                 "ambient_sfx": "rain_ambience.wav",
                 "ambient_gain_db": -20.0,
                 "drone_sfx": "horror_drone_low.wav",
-                "drone_gain_db": -22.0,
+                "drone_gain_db": -20.0,
                 "camera": camera,
                 "lighting": lighting,
                 "split_screen": split_spec,
+                "ending_choice": ending_choice,
                 "transition_in": transition,
                 "sfx_triggers": sfx,
                 "characters": characters,
                 "dialogue": [
                     {
                         "speaker": speaker,
+                        "is_narrator": (speaker == "juan" or "you " in body_lower or has_ab_dilemma),
                         "text": body,
                         "delivery": delivery,
                         "whisper_silence_cut": is_whisper,
                         "red_keywords": _extract_red_keywords(body),
+                        "cyan_keywords": ["salt"] if "salt" in body_lower else [],
+                        "amber_keywords": ["sprint"] if "sprint" in body_lower else [],
                         "speed": speed,
                         "pause_after_sec": pause,
                     }

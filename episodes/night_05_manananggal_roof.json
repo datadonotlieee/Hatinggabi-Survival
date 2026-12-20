@@ -13,22 +13,42 @@
   "caption_style": "horror_3color",
   "scenes": [
     {
-      "scene_id": "scene_01_choice_bridge",
-      "background": "sari_sari_midnight.png",
-      "dawn_timer_start": "02:15",
+      "scene_id": "shot_01_lantern_kill",
+      "background": "barangay_street_lantern.png",
+      "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
       "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
-      "drone_gain_db": -22.0,
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
-        "effect": "slow_zoom_in",
-        "intensity": 0.08
+        "effect": "slow_push_in",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [
+        {
+          "kind": "lantern_kill",
+          "trigger_sec": 1.35,
+          "duration_sec": 1.6,
+          "label": ""
+        }
+      ],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
-        "fog_density": 0.3,
+        "fog_density": 0.28,
         "flashlight_sweep": false,
-        "darkness_level": 0.26,
+        "darkness_level": 0.2,
         "impact_flash_at_sec": null
       },
       "split_screen": {
@@ -44,154 +64,483 @@
           "char_id": "juan",
           "position": "center",
           "scale": 1.0,
-          "expression": "alert",
+          "expression": "dread",
+          "eye_target": "look_camera",
+          "prop": "lantern",
           "flip_x": false
         }
       ],
       "dialogue": [
         {
-          "speaker": "juan",
-          "text": "Since you chose B and killed the lantern, the street went blind before three A.M.",
+          "speaker": "narrator",
+          "text": "Since you chose B and killed the lantern,",
           "delivery": "baritone",
+          "is_narrator": true,
           "whisper_silence_cut": false,
           "red_keywords": [
-            "killed",
-            "blind",
-            "three"
+            "killed"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [
+            "B"
           ],
           "voice": "default",
-          "speed": 0.96,
-          "pause_after_sec": 0.32
-        },
-        {
-          "speaker": "juan",
-          "text": "Every dog in the barangay stopped barking at the exact same second.",
-          "delivery": "baritone",
-          "whisper_silence_cut": false,
-          "red_keywords": [
-            "stopped",
-            "barking"
-          ],
-          "voice": "default",
-          "speed": 0.96,
-          "pause_after_sec": 0.3
+          "speed": 0.98,
+          "pause_after_sec": 0.16
         }
       ],
       "sfx_triggers": [
         {
-          "sfx_id": "heavy_knock.wav",
-          "offset_sec": 0.4,
-          "gain_db": -5.0
+          "sfx_id": "lantern_snuff.wav",
+          "offset_sec": 1.35,
+          "gain_db": -3.5
         }
       ],
       "min_duration_sec": 2.0,
       "transition_in": "fade_black"
     },
     {
-      "scene_id": "scene_02_split_rafters",
-      "background": "nipa_hut_tin_roof.png",
-      "dawn_timer_start": "01:58",
+      "scene_id": "shot_02_blind_street",
+      "background": "sari_sari_midnight.png",
+      "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
-      "ambient_gain_db": -21.0,
+      "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
-      "drone_gain_db": -22.0,
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
-        "effect": "pan_right",
-        "intensity": 0.07
+        "effect": "dutch_tilt",
+        "intensity": 0.08,
+        "dutch_deg": 3.2
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
-        "fog_density": 0.24,
-        "flashlight_sweep": true,
-        "darkness_level": 0.32,
+        "fog_density": 0.34,
+        "flashlight_sweep": false,
+        "darkness_level": 0.52,
         "impact_flash_at_sec": null
       },
       "split_screen": {
-        "enabled": true,
+        "enabled": false,
         "layout": "top_bottom",
-        "panel_a_background": "sari_sari_midnight.png",
-        "panel_a_char_id": "juan",
-        "panel_a_label": "CHOICE A \u2014 BARRED DOOR",
-        "panel_b_label": "CHOICE B \u2014 UNDER THE ROOF"
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
       },
       "characters": [
         {
-          "char_id": "maria",
-          "position": "left",
-          "scale": 0.9,
-          "expression": "scared",
-          "flip_x": false
-        },
-        {
           "char_id": "juan",
-          "position": "right",
-          "scale": 0.9,
-          "expression": "alert",
+          "position": "center",
+          "scale": 0.98,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "lantern_off",
           "flip_x": false
         }
       ],
       "dialogue": [
         {
-          "speaker": "juan",
-          "text": "If you took Choice A, you stayed behind steel bars. Instead, you crawled under corrugated tin.",
-          "delivery": "urgent",
+          "speaker": "narrator",
+          "text": "the street went blind before three A.M.",
+          "delivery": "baritone",
+          "is_narrator": true,
           "whisper_silence_cut": false,
           "red_keywords": [
+            "blind"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 0.98,
+          "pause_after_sec": 0.22
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_03_dogs_silent",
+      "background": "sari_sari_midnight.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.3,
+        "flashlight_sweep": false,
+        "darkness_level": 0.42,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.92,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "none",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.94,
+          "expression": "dread",
+          "eye_target": "look_up_roof",
+          "prop": "lantern_off",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Every dog in the barangay stopped barking at the exact same second.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "stopped",
+            "barking"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.22
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "distant_dog_cutoff.wav",
+          "offset_sec": 0.12,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_04_recap_choice_a",
+      "background": "barred_steel_window.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_left",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [
+        {
+          "kind": "recap_badge_a",
+          "trigger_sec": 0.0,
+          "duration_sec": 4.0,
+          "label": "CHOICE A \u2014 STEEL BARS"
+        }
+      ],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.18,
+        "flashlight_sweep": false,
+        "darkness_level": 0.22,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 0.96,
+          "expression": "neutral",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "If you took Choice A, you stayed behind steel bars.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [
+            "Choice",
+            "A",
             "steel",
-            "bars",
+            "bars"
+          ],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.02,
+          "pause_after_sec": 0.18
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_05_recap_under_tin",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [
+        {
+          "kind": "recap_badge_b",
+          "trigger_sec": 0.0,
+          "duration_sec": 4.0,
+          "label": "CHOICE B \u2014 CORRUGATED TIN"
+        }
+      ],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": true,
+        "darkness_level": 0.34,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.92,
+          "expression": "dread",
+          "eye_target": "look_up_roof",
+          "prop": "none",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.92,
+          "expression": "dread",
+          "eye_target": "look_up_roof",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Instead, you crawled under corrugated tin.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [
             "corrugated",
             "tin"
           ],
           "voice": "default",
-          "speed": 1.0,
-          "pause_after_sec": 0.28
-        },
+          "speed": 1.02,
+          "pause_after_sec": 0.18
+        }
+      ],
+      "sfx_triggers": [
         {
-          "speaker": "maria",
+          "sfx_id": "wood_rafter_creak.wav",
+          "offset_sec": 0.2,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_06_first_scratch",
+      "background": "tin_ceiling_closeup.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "pan_tilt_up",
+        "intensity": 0.14,
+        "dutch_deg": -3.0
+      },
+      "impact_shakes": [
+        {
+          "offset_sec": 0.4,
+          "intensity": 0.16,
+          "decay_sec": 0.45
+        }
+      ],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.26,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
           "text": "Then the first scratch slid straight down the seam above our heads.",
           "delivery": "urgent",
+          "is_narrator": true,
           "whisper_silence_cut": false,
           "red_keywords": [
             "scratch",
-            "above"
+            "seam"
           ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
           "voice": "default",
-          "speed": 0.98,
-          "pause_after_sec": 0.28
+          "speed": 1.02,
+          "pause_after_sec": 0.22
         }
       ],
       "sfx_triggers": [
         {
           "sfx_id": "tin_roof_scratch.wav",
-          "offset_sec": 0.45,
-          "gain_db": -6.0
-        },
-        {
-          "sfx_id": "radio_static.wav",
-          "offset_sec": 3.4,
-          "gain_db": -10.0
+          "offset_sec": 0.35,
+          "gain_db": -4.5
         }
       ],
       "min_duration_sec": 2.0,
-      "transition_in": "glitch_cut"
+      "transition_in": "none"
     },
     {
-      "scene_id": "scene_03_whisper_cut",
-      "background": "bunker_radio_room.png",
-      "dawn_timer_start": "01:41",
+      "scene_id": "shot_07_maria_whisper",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
-      "ambient_gain_db": -22.0,
+      "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
-      "drone_gain_db": -22.0,
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
-        "effect": "slow_zoom_in",
-        "intensity": 0.11
+        "effect": "slow_push_in",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
-        "fog_density": 0.34,
+        "fog_density": 0.3,
         "flashlight_sweep": true,
-        "darkness_level": 0.44,
+        "darkness_level": 0.46,
         "impact_flash_at_sec": null
       },
       "split_screen": {
@@ -206,8 +555,10 @@
         {
           "char_id": "maria",
           "position": "center",
-          "scale": 1.02,
-          "expression": "scared",
+          "scale": 1.04,
+          "expression": "whisper_tense",
+          "eye_target": "look_up_roof",
+          "prop": "warning_hand",
           "flip_x": false
         }
       ],
@@ -216,58 +567,134 @@
           "speaker": "maria",
           "text": "Hold your breath... do not look up at the crack.",
           "delivery": "whisper",
+          "is_narrator": false,
           "whisper_silence_cut": true,
           "red_keywords": [
-            "breath",
-            "not",
             "crack"
           ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
           "voice": "default",
-          "speed": 0.92,
-          "pause_after_sec": 0.38
-        },
-        {
-          "speaker": "maria",
-          "text": "The lower half of that manananggal is standing beside the banana trees.",
-          "delivery": "whisper",
-          "whisper_silence_cut": true,
-          "red_keywords": [
-            "manananggal",
-            "banana"
-          ],
-          "voice": "default",
-          "speed": 0.92,
-          "pause_after_sec": 0.32
+          "speed": 0.94,
+          "pause_after_sec": 0.28
         }
       ],
       "sfx_triggers": [
         {
           "sfx_id": "heartbeat.wav",
           "offset_sec": 0.2,
-          "gain_db": -8.0
+          "gain_db": -7.5
         }
       ],
       "min_duration_sec": 2.0,
       "transition_in": "fade_black"
     },
     {
-      "scene_id": "scene_04_roof_lunge",
-      "background": "nipa_hut_tin_roof.png",
-      "dawn_timer_start": "01:26",
+      "scene_id": "shot_08_banana_grove_insert",
+      "background": "banana_grove_moonlit.png",
+      "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
-      "ambient_gain_db": -19.0,
+      "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
       "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
-        "effect": "jumpscare_lunge",
-        "intensity": 0.16
+        "effect": "slow_push_in",
+        "intensity": 0.1,
+        "dutch_deg": 2.4
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "The lower half of that manananggal is standing beside the banana trees.",
+          "delivery": "whisper",
+          "is_narrator": true,
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "manananggal"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 0.94,
+          "pause_after_sec": 0.24
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_09_tin_tear_breach",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.2,
+        "dutch_deg": -4.0
+      },
+      "impact_shakes": [
+        {
+          "offset_sec": 0.55,
+          "intensity": 0.28,
+          "decay_sec": 0.55
+        }
+      ],
+      "visual_events": [
+        {
+          "kind": "tin_tear_open",
+          "trigger_sec": 0.55,
+          "duration_sec": 2.6,
+          "label": ""
+        }
+      ],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
         "fog_density": 0.28,
         "flashlight_sweep": false,
-        "darkness_level": 0.3,
-        "impact_flash_at_sec": 1.6
+        "darkness_level": 0.24,
+        "impact_flash_at_sec": 0.55
       },
       "split_screen": {
         "enabled": false,
@@ -282,38 +709,112 @@
           "char_id": "manananggal_shadow",
           "position": "center",
           "scale": 1.12,
-          "expression": "alert",
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
           "flip_x": false
         }
       ],
       "dialogue": [
         {
-          "speaker": "juan",
-          "text": "The third scratch tore the tin wide open. Now you decide: salt the gap, or sprint into the dark.",
+          "speaker": "narrator",
+          "text": "The third scratch tore the tin wide open.",
           "delivery": "urgent",
+          "is_narrator": true,
           "whisper_silence_cut": false,
           "red_keywords": [
+            "scratch",
             "tore",
-            "wide",
-            "open",
-            "salt",
-            "sprint",
-            "dark"
+            "open"
           ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
           "voice": "default",
-          "speed": 1.0,
-          "pause_after_sec": 0.45
+          "speed": 1.03,
+          "pause_after_sec": 0.22
         }
       ],
       "sfx_triggers": [
         {
-          "sfx_id": "rafter_impact.wav",
-          "offset_sec": 1.6,
-          "gain_db": -2.5
+          "sfx_id": "tin_roof_scratch.wav",
+          "offset_sec": 0.1,
+          "gain_db": -5.5
         },
         {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.5,
+          "gain_db": -2.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_10_ab_cliffhanger",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": true,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
+      },
+      "lighting": {
+        "fog_density": 0.2,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Now you decide: salt the gap, or sprint into the dark.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "dark"
+          ],
+          "cyan_keywords": [
+            "salt"
+          ],
+          "amber_keywords": [
+            "sprint"
+          ],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.2
+        }
+      ],
+      "sfx_triggers": [
+        {
           "sfx_id": "heartbeat.wav",
-          "offset_sec": 3.0,
+          "offset_sec": 0.3,
           "gain_db": -6.0
         }
       ],

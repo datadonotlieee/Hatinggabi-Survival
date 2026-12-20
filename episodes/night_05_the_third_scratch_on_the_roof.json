@@ -1,0 +1,279 @@
+{
+  "episode_id": "night_05_the_third_scratch_on_the_roof",
+  "title": "The Third Scratch on the Roof",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 5,
+  "dawn_countdown_start": "02:15",
+  "continues_from_choice": "B",
+  "max_word_cap": 190,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "scene_01_beat",
+      "background": "sari_sari_midnight.png",
+      "dawn_timer_start": "02:15",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "slow_zoom_in",
+        "intensity": 0.07
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.24,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Since you chose B and killed the lantern, the street went blind before three A.M. Every dog stopped barking.",
+          "delivery": "baritone",
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "blind",
+            "three"
+          ],
+          "voice": "default",
+          "speed": 0.96,
+          "pause_after_sec": 0.32
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.35,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "scene_02_split",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": "01:59",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "pan_right",
+        "intensity": 0.07
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": true,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": true,
+        "layout": "top_bottom",
+        "panel_a_background": "sari_sari_midnight.png",
+        "panel_a_char_id": "juan",
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.9,
+          "expression": "scared",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.9,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "If you took Choice A, you stayed behind steel bars. Instead, you crawled under corrugated tin while scratches slid above our heads.",
+          "delivery": "urgent",
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "behind",
+            "steel",
+            "bars",
+            "tin",
+            "scratches"
+          ],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.34
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "tin_roof_scratch.wav",
+          "offset_sec": 0.4,
+          "gain_db": -7.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "scene_03_whisper",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": "01:43",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "slow_zoom_in",
+        "intensity": 0.1
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": true,
+        "darkness_level": 0.42,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "scared",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Hold your breath... the lower half of that manananggal is standing beside the banana trees.",
+          "delivery": "whisper",
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "breath",
+            "manananggal",
+            "banana"
+          ],
+          "voice": "default",
+          "speed": 0.92,
+          "pause_after_sec": 0.36
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.25,
+          "gain_db": -7.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "scene_04_climax",
+      "background": "nipa_hut_tin_roof.png",
+      "dawn_timer_start": "01:27",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "jumpscare_lunge",
+        "intensity": 0.16
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.3,
+        "impact_flash_at_sec": 1.35
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "manananggal_shadow",
+          "position": "center",
+          "scale": 1.12,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "The third scratch tore the tin wide open. Now decide: salt the gap, or sprint into the dark.",
+          "delivery": "urgent",
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "scratch",
+            "tore",
+            "tin",
+            "open",
+            "salt"
+          ],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.34
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "rafter_impact.wav",
+          "offset_sec": 1.35,
+          "gain_db": -2.5
+        },
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 2.4,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    }
+  ]
+}

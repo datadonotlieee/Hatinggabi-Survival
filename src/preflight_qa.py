@@ -47,9 +47,17 @@ def _has_real_transparency(png_path: Path) -> tuple[bool, str]:
 
 
 def _find_char_sprite(chars_dir: Path, char_id: str, expression: str) -> Path | None:
+    expr_map = {
+        "wide_panic": "scared",
+        "dread": "alert",
+        "whisper_tense": "scared",
+    }
+    alt_expr = expr_map.get(expression, expression)
     for name in (
         f"{char_id}_{expression}_mouth_closed.png",
+        f"{char_id}_{alt_expr}_mouth_closed.png",
         f"{char_id}_neutral_mouth_closed.png",
+        f"{char_id}_alert_mouth_closed.png",
         f"{char_id}.png",
     ):
         cand = chars_dir / name

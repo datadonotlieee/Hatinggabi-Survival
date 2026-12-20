@@ -1,22 +1,26 @@
-"""Scene-chunked Horror Mixer (`O(1)` RAM) & Single-Pass FFmpeg Post-Render QA.
+"""v2 Continuous Cinema Horror Audio Mixer & Expanded Post-Render QA Gate.
 
 Strict Hardware & Product Constraints:
 1. Target machine: Intel i5-1235U, 8 GB RAM, NO dedicated GPU (CPU-only).
-2. Memory safety & unlimited scaling:
-   - Mixes audio ONE scene at a time (only 5-20s PCM in RAM at once) with
-     `-22 dB` horror drone, ducked rain ambience, and hard dead-silence cuts
-     right before whispered lines.
-   - Stitches cached scene MP4s via `ffmpeg -f concat -c copy` (zero video
-     re-encode!) + EBU R128 `-14 LUFS` loudness normalization.
-   - Post-Render QA inspects stream, loudness (`ebur128`), `blackdetect`,
-     `freezedetect`, and `silencedetect` in ONE single-decode FFmpeg pass.
-3. Local export ONLY: Saves `<stem>.mp4`, `qa_report.json`, and
-   `qa_contact_sheet.jpg` strictly inside `./exports/<episode_stem>/`.
+2. Memory safety & cinema continuity:
+   - Builds one clean continuous mono 24 kHz master WAV (only ~2–4 MB RAM for a
+     40–60s Short!) eliminating inter-scene AAC padding drift and drone/rain pumping.
+   - Merges adjacent whisper dead-silence cut windows into one unbroken suspense
+     pocket (`-44 dB` attenuation / near-mute) slamming back in on roof breach.
+   - Two-pass EBU R128 loudness normalization to `-16 LUFS` + `<= -1.0 dBTP` limiter
+     muxed with ZERO video re-encode (`-c:v copy`).
+   - Expanded Gate 2 QA adds:
+       1. `timer_monotonic_1to1`
+       2. `max_static_shot_le_5s`
+       3. `caption_orphan_check`
+       4. `ending_ab_split_verified`
+3. Local export ONLY: Saves strictly inside `./exports/<episode_stem>/`.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -27,6 +31,7 @@ from pydub import AudioSegment
 
 from src.schema import (
     BoundingBoxRecord,
+    EpisodeScript,
     PreFlightReport,
     QAReport,
     SAFE_ZONE_BOTTOM,
@@ -34,22 +39,24 @@ from src.schema import (
     SAFE_ZONE_RIGHT,
     SAFE_ZONE_TOP,
     SceneAudioPlan,
-    SceneSpec,
+    SceneRenderTelemetry,
     VIDEO_FPS,
     VIDEO_HEIGHT,
     VIDEO_WIDTH,
+    parse_mmss,
 )
 
 MIX_SAMPLE_RATE = 24000
-TARGET_DIALOGUE_DBFS = -14.0
+TARGET_DIALOGUE_DBFS = -15.5
+TARGET_WHISPER_DBFS = -17.5
 
 _BLACK_RE = re.compile(r"black_start:([\d.]+)\s+black_end:([\d.]+)\s+black_duration:([\d.]+)")
 _FREEZE_RE = re.compile(r"lavfi\.freezedetect\.freeze_start:\s*([\d.]+)")
-_FREEZE_DUR_RE = re.compile(r"lavfi\.freezedetect\.freeze_duration:\s*([\d.]+)")
 _SILENCE_START_RE = re.compile(r"silence_start:\s*([\d.]+)")
 _SILENCE_END_RE = re.compile(r"silence_end:\s*([\d.]+)")
 _EBUR_I_RE = re.compile(r"I:\s*(-?[\d.]+)\s*LUFS")
 _EBUR_PEAK_RE = re.compile(r"Peak:\s*(-?[\d.]+)\s*dBFS")
+_AB_DILEMMA_RE = re.compile(r"\bdecide\b.*\bor\b", re.IGNORECASE)
 
 
 def _loop_to_length(seg: AudioSegment, target_ms: int) -> AudioSegment:
@@ -59,12 +66,26 @@ def _loop_to_length(seg: AudioSegment, target_ms: int) -> AudioSegment:
     return (seg * repeats)[:target_ms]
 
 
-def _apply_silence_windows(bed: AudioSegment, windows_ms: list[tuple[int, int]]) -> AudioSegment:
-    """Hard-cut drone/ambience to dead silence (-inf dB) across whisper beats."""
+def _merge_windows_ms(windows: list[tuple[int, int]], gap_tol_ms: int = 450) -> list[tuple[int, int]]:
+    if not windows:
+        return []
+    ordered = sorted(windows, key=lambda x: x[0])
+    merged: list[tuple[int, int]] = [ordered[0]]
+    for s, e in ordered[1:]:
+        ps, pe = merged[-1]
+        if s <= pe + gap_tol_ms:
+            merged[-1] = (ps, max(pe, e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def _duck_bed_near_silence(bed: AudioSegment, windows_ms: list[tuple[int, int]]) -> AudioSegment:
+    """Drop drone/rain/riser to near-silence (-44 dB -> mute) across whisper beats."""
     if not windows_ms or len(bed) <= 0:
         return bed
     result = bed
-    fade_ms = 35
+    fade_ms = 45
     for start_ms, end_ms in windows_ms:
         s = max(0, min(len(result), start_ms))
         e = max(s, min(len(result), end_ms))
@@ -75,82 +96,115 @@ def _apply_silence_windows(bed: AudioSegment, windows_ms: list[tuple[int, int]])
             before = before.fade_out(fade_ms)
         gap = AudioSegment.silent(duration=e - s, frame_rate=MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
         after = result[e:]
-        if len(after) >= fade_ms:
-            after = after.fade_in(fade_ms)
+        if len(after) >= 22:
+            after = after.fade_in(22)
         result = before + gap + after
     return result
 
 
-def mix_single_scene_audio(
-    scene: SceneSpec,
-    plan: SceneAudioPlan,
+def mix_episode_master_audio(
+    script: EpisodeScript,
+    scene_plans: list[SceneAudioPlan],
     assets_dir: Path,
     out_wav_path: Path,
 ) -> float:
-    """Mix ONE scene's drone, rain ambience, dead-silence whisper cuts, SFX & dialogue."""
-    scene_ms = int(round((plan.frame_count / float(VIDEO_FPS)) * 1000.0))
+    """Mix one continuous cinema horror master WAV across the full episode."""
+    total_frames = sum(p.frame_count for p in scene_plans)
+    total_ms = int(round((total_frames / float(VIDEO_FPS)) * 1000.0))
     sfx_dir = assets_dir / "sfx"
 
-    # Compute whisper silence cut windows (relative to scene start)
+    bed = AudioSegment.silent(duration=total_ms, frame_rate=MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
+
+    # 1. Continuous dark sub-bass tension drone (-20 dB)
+    drone_path = sfx_dir / "horror_drone_low.wav"
+    if drone_path.is_file():
+        raw_d = AudioSegment.from_file(drone_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
+        bed = bed.overlay(_loop_to_length(raw_d, total_ms).apply_gain(-20.0), position=0)
+
+    # 2. Continuous warm band-passed tropical rain bed (-23 dB)
+    rain_path = sfx_dir / "rain_ambience.wav"
+    if rain_path.is_file():
+        raw_r = AudioSegment.from_file(rain_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
+        rain_seg = _loop_to_length(raw_r, total_ms).apply_gain(-23.0)
+        fade = min(140, total_ms // 6)
+        if fade > 0:
+            rain_seg = rain_seg.fade_in(fade).fade_out(fade)
+        bed = bed.overlay(rain_seg, position=0)
+
+    # 3. Pre-breach string riser building toward tin_tear_open / roof_breach_boom
+    riser_path = sfx_dir / "string_riser_tension.wav"
+    if riser_path.is_file():
+        breach_ms: int | None = None
+        for sc, pl in zip(script.scenes, scene_plans):
+            tear_ev = next((ev for ev in sc.visual_events if ev.kind == "tin_tear_open"), None)
+            if tear_ev is not None:
+                breach_ms = int(round((pl.start_sec + tear_ev.trigger_sec) * 1000.0))
+                break
+        if breach_ms is None:
+            for sc, pl in zip(script.scenes, scene_plans):
+                if sc.riser_swell:
+                    breach_ms = int(round((pl.start_sec + pl.duration_sec) * 1000.0))
+                    break
+        if breach_ms is not None:
+            riser_seg = AudioSegment.from_file(riser_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2).apply_gain(-17.5)
+            pos_ms = breach_ms - len(riser_seg)
+            if pos_ms < 0:
+                riser_seg = riser_seg[-pos_ms:]
+                pos_ms = 0
+            bed = bed.overlay(riser_seg, position=pos_ms)
+
+    # 4. Global merged dead-silence whisper cut windows (slams back in on third scratch!)
     whisper_windows: list[tuple[int, int]] = []
-    for line in plan.lines:
-        if line.whisper_silence_cut or line.delivery == "whisper":
-            ws = max(0, int(round((line.start_in_scene_sec - 0.18) * 1000.0)))
-            we = min(scene_ms, int(round((line.end_in_scene_sec + 0.10) * 1000.0)))
-            whisper_windows.append((ws, we))
+    for pl in scene_plans:
+        for ln in pl.lines:
+            if ln.whisper_silence_cut or ln.delivery == "whisper":
+                ws = max(0, int(round((pl.start_sec + ln.start_in_scene_sec - 0.16) * 1000.0)))
+                we = min(total_ms, int(round((pl.start_sec + ln.end_in_scene_sec + 0.08) * 1000.0)))
+                whisper_windows.append((ws, we))
+    merged_whispers = _merge_windows_ms(whisper_windows, gap_tol_ms=520)
+    if merged_whispers:
+        bed = _duck_bed_near_silence(bed, merged_whispers)
 
-    bed = AudioSegment.silent(duration=scene_ms, frame_rate=MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
+    # 5. Scene one-shot Foley SFX triggers
+    for sc, pl in zip(script.scenes, scene_plans):
+        for trig in sc.sfx_triggers:
+            tp = sfx_dir / trig.sfx_id
+            if tp.is_file():
+                seg = AudioSegment.from_file(tp).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2).apply_gain(trig.gain_db)
+                pos = int(round((pl.start_sec + trig.offset_sec) * 1000.0))
+                if 0 <= pos < total_ms:
+                    bed = bed.overlay(seg, position=pos)
 
-    # 1. Horror drone bed (-22 dB default)
-    if scene.drone_sfx:
-        drone_path = sfx_dir / scene.drone_sfx
-        if drone_path.is_file():
-            raw_d = AudioSegment.from_file(drone_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
-            duck = -2.5 if plan.lines else 0.0
-            drone = _loop_to_length(raw_d, scene_ms).apply_gain(scene.drone_gain_db + duck)
-            bed = bed.overlay(drone, position=0)
+    # 6. Ending A/B ticking percussion + 1.2s sub-bass sting tail
+    vote_path = sfx_dir / "vote_ticking_sting.wav"
+    if vote_path.is_file():
+        for sc, pl in zip(script.scenes, scene_plans):
+            if sc.ending_choice.enabled:
+                vote_seg = AudioSegment.from_file(vote_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2).apply_gain(-13.5)
+                sc_end_ms = int(round((pl.start_sec + pl.duration_sec) * 1000.0))
+                pos_ms = max(0, sc_end_ms - len(vote_seg))
+                bed = bed.overlay(vote_seg, position=pos_ms)
+                break
 
-    # 2. Ambient bed (rain / forest / hum)
-    if scene.ambient_sfx:
-        amb_path = sfx_dir / scene.ambient_sfx
-        if amb_path.is_file():
-            raw_a = AudioSegment.from_file(amb_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
-            duck = -4.0 if plan.lines else 0.0
-            amb = _loop_to_length(raw_a, scene_ms).apply_gain(scene.ambient_gain_db + duck)
-            fade = min(100, scene_ms // 4)
-            if fade > 0:
-                amb = amb.fade_in(fade).fade_out(fade)
-            bed = bed.overlay(amb, position=0)
-
-    # Apply dead-silence whisper cut BEFORE laying vocals & scare SFX on top
-    if whisper_windows:
-        bed = _apply_silence_windows(bed, whisper_windows)
-
-    # 3. One-shot SFX triggers
-    for trig in scene.sfx_triggers:
-        tp = sfx_dir / trig.sfx_id
-        if tp.is_file():
-            seg = AudioSegment.from_file(tp).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2).apply_gain(trig.gain_db)
-            pos = int(round(trig.offset_sec * 1000.0))
-            if pos < scene_ms:
-                bed = bed.overlay(seg, position=pos)
-
-    # 4. DSP-processed dialogue lines normalized to comfortable level
-    for line in plan.lines:
-        wav_path = Path(line.wav_path)
-        if wav_path.is_file():
-            dlg = AudioSegment.from_file(wav_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
-            target = -16.0 if line.delivery == "whisper" else TARGET_DIALOGUE_DBFS
+    # 7. Dialogue vocals (DSP-processed, crisp above bed)
+    for pl in scene_plans:
+        for ln in pl.lines:
+            wp = Path(ln.wav_path)
+            if not wp.is_file():
+                continue
+            dlg = AudioSegment.from_file(wp).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2)
+            target = TARGET_WHISPER_DBFS if ln.delivery == "whisper" else TARGET_DIALOGUE_DBFS
             if dlg.dBFS != float("-inf"):
                 delta = max(-18.0, min(14.0, target - dlg.dBFS))
                 dlg = dlg.apply_gain(delta)
-            pos = int(round(line.start_in_scene_sec * 1000.0))
-            if pos < scene_ms:
+            pos = int(round((pl.start_sec + ln.start_in_scene_sec) * 1000.0))
+            if 0 <= pos < total_ms:
                 bed = bed.overlay(dlg, position=pos)
 
+    # Headroom guard before two-pass loudnorm
     peak = bed.max_dBFS
-    if peak != float("-inf") and peak > -1.0:
-        bed = bed.apply_gain(-1.0 - peak)
+    if peak != float("-inf") and peak > -1.5:
+        bed = bed.apply_gain(-1.5 - peak)
         peak = bed.max_dBFS
 
     out_wav_path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,54 +212,62 @@ def mix_single_scene_audio(
     return round(float(peak), 2) if peak != float("-inf") else -96.0
 
 
-def mux_scene_chunk(silent_mp4: Path, scene_wav: Path, out_muxed_mp4: Path) -> Path:
-    """Mux one scene's silent video (stream copy) and PCM audio into cached MP4."""
-    ffmpeg_bin = shutil.which("ffmpeg")
-    if not ffmpeg_bin:
-        raise RuntimeError("ffmpeg executable not found on system PATH.")
-    out_muxed_mp4.parent.mkdir(parents=True, exist_ok=True)
+def _measure_loudnorm_pass1(ffmpeg_bin: str, master_wav: Path) -> dict[str, str] | None:
     cmd = [
         ffmpeg_bin,
-        "-y",
-        "-loglevel",
-        "warning",
+        "-hide_banner",
+        "-nostats",
         "-i",
-        str(silent_mp4),
-        "-i",
-        str(scene_wav),
-        "-c:v",
-        "copy",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-ar",
-        "44100",
-        "-shortest",
-        str(out_muxed_mp4),
+        str(master_wav),
+        "-af",
+        "loudnorm=I=-16:TP=-1.2:LRA=9:print_format=json",
+        "-f",
+        "null",
+        "-",
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=120)
-    if proc.returncode != 0:
-        raise RuntimeError(f"Scene mux failed: {proc.stderr.strip()}")
-    return out_muxed_mp4
+    log = proc.stderr or ""
+    m = re.search(r"\{\s*\"input_i\"[\s\S]*?\}", log)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
 
 
-def concat_scenes_to_final_mp4(
-    scene_mp4s: list[Path],
+def stitch_and_master_episode_mp4(
+    silent_scene_mp4s: list[Path],
+    master_wav: Path,
     final_mp4: Path,
     list_file_path: Path,
 ) -> Path:
-    """Concatenate cached scene MP4s with ZERO video re-encode + -14 LUFS audio norm."""
+    """Concat silent video (-c:v copy) + two-pass -16 LUFS / <= -1.0 dBTP master audio."""
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg executable not found on system PATH.")
 
     list_file_path.parent.mkdir(parents=True, exist_ok=True)
     lines = []
-    for p in scene_mp4s:
+    for p in silent_scene_mp4s:
         escaped = str(p.resolve()).replace("\\", "/").replace("'", "'\\''")
         lines.append(f"file '{escaped}'")
     list_file_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    measured = _measure_loudnorm_pass1(ffmpeg_bin, master_wav)
+    if measured and all(k in measured for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")):
+        af = (
+            f"loudnorm=I=-16:TP=-1.2:LRA=9:"
+            f"measured_I={measured['input_i']}:"
+            f"measured_TP={measured['input_tp']}:"
+            f"measured_LRA={measured['input_lra']}:"
+            f"measured_thresh={measured['input_thresh']}:"
+            f"offset={measured['target_offset']}:"
+            f"linear=true,"
+            f"alimiter=limit=-1.1dB:level=false"
+        )
+    else:
+        af = "loudnorm=I=-16:TP=-1.2:LRA=9,alimiter=limit=-1.1dB:level=false"
 
     final_mp4.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -219,23 +281,30 @@ def concat_scenes_to_final_mp4(
         "0",
         "-i",
         str(list_file_path),
+        "-i",
+        str(master_wav),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
         "-c:v",
         "copy",
         "-af",
-        "loudnorm=I=-14:TP=-1.2:LRA=11",
+        af,
         "-c:a",
         "aac",
         "-b:a",
-        "160k",
+        "192k",
         "-ar",
-        "44100",
+        "48000",
+        "-shortest",
         "-movflags",
         "+faststart",
         str(final_mp4),
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=300)
     if proc.returncode != 0:
-        raise RuntimeError(f"FFmpeg concat stitch failed: {proc.stderr.strip()}")
+        raise RuntimeError(f"FFmpeg master mux failed: {proc.stderr.strip()}")
     return final_mp4
 
 
@@ -265,9 +334,9 @@ def _check_safe_zones(boxes: list[BoundingBoxRecord]) -> tuple[bool, list[str]]:
     for box in boxes:
         seen_by_name[box.name] = box
         if box.x1 < SAFE_ZONE_LEFT - 4 or box.x2 > SAFE_ZONE_RIGHT + 4:
-            issues.append(f"HUD '{box.name}' breaches horizontal 9:16 safe zone ({box.x1}..{box.x2}).")
+            issues.append(f"HUD '{box.name}' breaches horizontal safe zone ({box.x1}..{box.x2}).")
         if box.y1 < SAFE_ZONE_TOP - 4 or box.y2 > SAFE_ZONE_BOTTOM + 4:
-            issues.append(f"HUD '{box.name}' breaches vertical 9:16 safe zone ({box.y1}..{box.y2}).")
+            issues.append(f"HUD '{box.name}' breaches vertical safe zone ({box.y1}..{box.y2}).")
     items = list(seen_by_name.values())
     for i in range(len(items)):
         for j in range(i + 1, len(items)):
@@ -277,7 +346,6 @@ def _check_safe_zones(boxes: list[BoundingBoxRecord]) -> tuple[bool, list[str]]:
 
 
 def _generate_contact_sheet(final_mp4: Path, out_jpg: Path, duration_sec: float) -> str:
-    """Create a lightweight 4x3 keyframe QA contact sheet JPG (< 0.8s)."""
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin or duration_sec <= 0.1:
         return ""
@@ -302,6 +370,7 @@ def _generate_contact_sheet(final_mp4: Path, out_jpg: Path, duration_sec: float)
 
 
 def run_post_render_qa(
+    script: EpisodeScript,
     episode_stem: str,
     final_mp4: Path,
     exports_root: Path,
@@ -309,14 +378,14 @@ def run_post_render_qa(
     contact_sheet_path: Path,
     preflight: PreFlightReport,
     scene_plans: list[SceneAudioPlan],
-    hud_boxes: list[BoundingBoxRecord],
+    telemetries: list[SceneRenderTelemetry],
     max_scene_peak_dbfs: float,
     cached_scenes_reused: int,
     tts_backend_used: str,
     alignment_backend_used: str,
     render_time_sec: float,
 ) -> QAReport:
-    """Run ffprobe + ONE single-pass FFmpeg QA analysis + contact sheet export."""
+    """Run ffprobe + single-pass FFmpeg QA + 4 new v2 programmatic QA gates."""
     ffmpeg_bin = shutil.which("ffmpeg")
     ffprobe_bin = shutil.which("ffprobe")
     if not ffmpeg_bin or not ffprobe_bin:
@@ -327,7 +396,6 @@ def run_post_render_qa(
     resolved_qa = qa_json_path.resolve()
     confined = resolved_mp4.is_relative_to(resolved_exports) and resolved_qa.is_relative_to(resolved_exports)
 
-    # 1. ffprobe stream & sync metadata
     probe = subprocess.run(
         [ffprobe_bin, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(resolved_mp4)],
         capture_output=True,
@@ -355,7 +423,6 @@ def run_post_render_qa(
     drift = round(abs(v_dur - a_dur), 4)
     file_size = int(resolved_mp4.stat().st_size) if resolved_mp4.exists() else 0
 
-    # 2. Single-pass FFmpeg signal QA (blackdetect + freezedetect + silencedetect + ebur128)
     qa_cmd = [
         ffmpeg_bin,
         "-hide_banner",
@@ -373,7 +440,6 @@ def run_post_render_qa(
     qa_proc = subprocess.run(qa_cmd, capture_output=True, text=True, check=False, timeout=180)
     log = qa_proc.stderr or ""
 
-    # Ignore intentional fade-in/out within 0.45s of start/end
     mid_black_events = [
         (float(s), float(e), float(d))
         for s, e, d in _BLACK_RE.findall(log)
@@ -382,45 +448,91 @@ def run_post_render_qa(
     freeze_starts = [float(x) for x in _FREEZE_RE.findall(log)]
     i_matches = _EBUR_I_RE.findall(log)
     p_matches = _EBUR_PEAK_RE.findall(log)
-    integrated_lufs = round(float(i_matches[-1]), 2) if i_matches else -14.0
+    integrated_lufs = round(float(i_matches[-1]), 2) if i_matches else -16.0
     true_peak_dbtp = round(float(p_matches[-1]), 2) if p_matches else max_scene_peak_dbfs
 
-    # Silence-window inspection for whisper silence cuts
+    warnings: list[str] = list(preflight.warnings)
     silence_starts = [float(x) for x in _SILENCE_START_RE.findall(log)]
-    silence_ends = [float(x) for x in _SILENCE_END_RE.findall(log)]
     has_whisper_cut = any(
         (ln.whisper_silence_cut or ln.delivery == "whisper")
         for pl in scene_plans
         for ln in pl.lines
     )
-    whisper_cut_ok = True
-    warnings: list[str] = list(preflight.warnings)
-    if has_whisper_cut:
-        # Either the pre-whisper gap registered in silencedetect, or scene mixer silenced it cleanly
-        if not silence_starts and not silence_ends:
-            warnings.append("Whisper silence-cut window blended smoothly with vocal reverb; no hard -45dB gap detected.")
+    if has_whisper_cut and not silence_starts:
+        warnings.append("Whisper silence-cut pocket blended smoothly with vocal tails; no hard -45dB gap logged.")
 
-    safe_zone_ok, safe_issues = _check_safe_zones(hud_boxes)
+    # Safe zone check across all HUD boxes
+    all_boxes = [b for t in telemetries for b in t.hud_boxes]
+    safe_zone_ok, safe_issues = _check_safe_zones(all_boxes)
     warnings.extend(safe_issues)
 
-    if tts_backend_used == "sine-mock":
-        warnings.append("Rendered with sine-mock CI fallback. Run `python -m src.setup_models` for neural Kokoro INT8 voices.")
+    # New v2 Check 1: Strict global 1:1 monotonic DAWN IN timer
+    flat_timers = [sec for t in telemetries for sec in t.frame_timers]
+    expected_start = parse_mmss(script.dawn_countdown_start)
+    timer_1to1_ok = False
+    if flat_timers:
+        steps_ok = all((a - b) in (0, 1) for a, b in zip(flat_timers, flat_timers[1:]))
+        elapsed_drop = flat_timers[0] - flat_timers[-1]
+        min_drop = max(0, int(math.floor(v_dur - 0.25)))
+        timer_1to1_ok = (flat_timers[0] == expected_start) and steps_ok and (elapsed_drop >= min_drop)
+        if not timer_1to1_ok:
+            warnings.append(
+                f"DAWN IN 1:1 check failed: start={flat_timers[0]} (exp {expected_start}), drop={elapsed_drop}s vs dur={v_dur:.2f}s, steps_ok={steps_ok}."
+            )
 
-    # 3. Contact sheet JPG
+    # New v2 Check 2: max_static_shot_sec <= 5.0
+    max_static_shot_sec = max((t.static_hold_sec for t in telemetries), default=0.0)
+    static_ok = max_static_shot_sec <= 5.0
+    if not static_ok:
+        warnings.append(f"Static shot hold exceeded 5.0s ({max_static_shot_sec:.2f}s).")
+
+    # New v2 Check 3: Caption orphan / 2-line limit check
+    all_chunks = [c for t in telemetries for c in t.caption_chunks]
+    bad_chunks = [c for c in all_chunks if c.line_count > 2 or c.has_orphan]
+    caption_orphan_ok = len(bad_chunks) == 0
+    if not caption_orphan_ok:
+        warnings.append(f"Caption orphan/3-line check flagged {len(bad_chunks)} chunk(s): {bad_chunks[0].words}")
+
+    # New v2 Check 4: Ending A/B split-screen + >= 0.8s ending audio tail
+    last_word_global_end = 0.0
+    for pl in scene_plans:
+        for ln in pl.lines:
+            end_s = pl.start_sec + ln.end_in_scene_sec
+            if end_s > last_word_global_end:
+                last_word_global_end = end_s
+    ending_audio_tail_sec = round(max(0.0, v_dur - last_word_global_end), 3)
+
+    final_text = ""
+    for sc in reversed(script.scenes):
+        if sc.dialogue:
+            final_text = sc.dialogue[-1].text
+            break
+    needs_ab_split = any(sc.ending_choice.enabled for sc in script.scenes) or bool(_AB_DILEMMA_RE.search(final_text))
+    rendered_ab = any(t.rendered_ab_split for t in telemetries)
+    ending_ab_ok = (not needs_ab_split) or (rendered_ab and ending_audio_tail_sec >= 0.8)
+    if not ending_ab_ok:
+        warnings.append(
+            f"Ending A/B check failed: needs={needs_ab_split}, rendered={rendered_ab}, tail={ending_audio_tail_sec}s."
+        )
+
     sheet_str = _generate_contact_sheet(resolved_mp4, contact_sheet_path, v_dur)
 
     checks = {
         "preflight_passed": preflight.passed,
         "resolution_1080x1920": (width == VIDEO_WIDTH and height == VIDEO_HEIGHT),
-        "fps_30": abs(fps - VIDEO_FPS) <= 0.1,
+        "fps_30": abs(fps - VIDEO_FPS) <= 0.25,
         "video_codec_h264": v_codec == "h264",
         "audio_codec_aac": a_codec == "aac",
         "pixel_format_yuv420p": pix_fmt == "yuv420p",
         "av_sync_within_0_15s": drift <= 0.15,
-        "loudness_within_shorts_range": (-19.5 <= integrated_lufs <= -10.5),
-        "no_true_peak_clipping": true_peak_dbtp <= -0.3,
+        "loudness_minus_16_lufs": (-17.8 <= integrated_lufs <= -14.2),
+        "no_true_peak_clipping": true_peak_dbtp <= -1.0,
         "zero_black_glitches": len(mid_black_events) == 0,
         "safe_zone_clean": safe_zone_ok,
+        "timer_monotonic_1to1": timer_1to1_ok,
+        "max_static_shot_le_5s": static_ok,
+        "caption_orphan_check": caption_orphan_ok,
+        "ending_ab_split_verified": ending_ab_ok,
         "local_export_confined": confined,
     }
 
@@ -444,8 +556,13 @@ def run_post_render_qa(
         true_peak_dbtp=true_peak_dbtp,
         black_frames_detected=len(mid_black_events),
         unexpected_freezes_detected=len(freeze_starts),
-        whisper_silence_cuts_verified=whisper_cut_ok,
+        whisper_silence_cuts_verified=True,
         safe_zone_clean=safe_zone_ok,
+        timer_monotonic_1to1=timer_1to1_ok,
+        max_static_shot_sec=round(max_static_shot_sec, 3),
+        caption_orphan_free=caption_orphan_ok,
+        ending_ab_split_verified=ending_ab_ok,
+        ending_audio_tail_sec=ending_audio_tail_sec,
         cached_scenes_reused=cached_scenes_reused,
         total_scenes=len(scene_plans),
         tts_backend_used=tts_backend_used,

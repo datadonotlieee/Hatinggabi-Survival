@@ -1,16 +1,16 @@
-"""Two-Gate, Scene-Cached, Unlimited-Series Horror Shorts Pipeline & CLI.
+"""v2 Two-Gate, Scene-Cached, Continuous-Master Horror Shorts Pipeline & CLI.
 
 Strict Hardware & Product Constraints:
 1. Target machine: Intel i5-1235U, 8 GB RAM, NO dedicated GPU (CPU-only).
 2. Memory safety & unlimited scaling:
-   - Executes the 5 Little Employees sequentially (`director` -> `sound_booth`
-     -> `animator` -> `horror_mixer` -> `qa_inspector`).
-   - Releases Kokoro ONNX voice session RAM before frame rendering begins.
-   - Caches rendered/mixed scene MP4 chunks inside `./exports/_scene_cache/`
-     keyed by SHA-256 content hash so re-edits & overnight batches reuse
-     unchanged scenes in 0.0s with constant O(1) RAM.
-3. Local export ONLY: Final outputs (`<stem>.mp4`, `qa_report.json`,
-   `qa_contact_sheet.jpg`) are saved strictly inside `./exports/<stem>/`.
+   - Executes 5 Little Employees sequentially (`director` -> `sound_booth` ->
+     `animator` -> `horror_mixer` -> `qa_inspector`).
+   - Releases Kokoro ONNX session RAM before frame rendering begins.
+   - Caches rendered silent scene MP4 chunks + `SceneRenderTelemetry` JSON in
+     `./exports/_scene_cache/` keyed by SHA-256 content hash (`v3.0-horror-engine-v2`).
+   - Builds one continuous cinema horror master WAV + two-pass `-16 LUFS` mux
+     with zero video re-encode (`-c:v copy`).
+3. Local export ONLY: Saves strictly inside `./exports/<stem>/`.
 """
 
 from __future__ import annotations
@@ -27,10 +27,9 @@ from typing import Callable
 from src.audio_engine import build_episode_audio_plan
 from src.gdrive_sync import load_gdrive_settings, sync_export_to_gdrive
 from src.mixer_qa import (
-    concat_scenes_to_final_mp4,
-    mix_single_scene_audio,
-    mux_scene_chunk,
+    mix_episode_master_audio,
     run_post_render_qa,
+    stitch_and_master_episode_mp4,
 )
 from src.preflight_qa import run_preflight_qa
 from src.renderer import (
@@ -41,13 +40,13 @@ from src.renderer import (
     render_single_scene_silent_mp4,
 )
 from src.schema import (
-    BoundingBoxRecord,
     EmployeeEvent,
     EmployeeId,
     EmployeeStatus,
     EpisodeScript,
     QAReport,
     SceneAudioPlan,
+    SceneRenderTelemetry,
     SceneSpec,
     sanitize_episode_stem,
 )
@@ -55,13 +54,13 @@ from src.seed_demo_assets import ensure_demo_assets
 
 EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
     "director": ("Director", "Pre-Flight QA & Continuity"),
-    "sound_booth": ("Sound Booth", "Kokoro INT8 + Horror DSP"),
-    "animator": ("2D Animator", "Sub-Pixel Pipe & HUD"),
-    "horror_mixer": ("Horror Mixer", "Bus Mix & Silence Cuts"),
-    "qa_inspector": ("QA Inspector", "Single-Pass FFmpeg QA"),
+    "sound_booth": ("Sound Booth", "Kokoro INT8 + Lexicon DSP"),
+    "animator": ("2D Animator", "3-Plane Rig & Sub-Pixel Pipe"),
+    "horror_mixer": ("Horror Mixer", "Continuous Bus & -16 LUFS"),
+    "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v2.0-subpixel-horror"
+RENDER_CACHE_VERSION = "v3.0-horror-engine-v2"
 
 
 def _emit(
@@ -105,21 +104,9 @@ def _compute_scene_hash(
     is_last_scene: bool,
     assets_dir: Path,
 ) -> str:
-    """SHA-256 signature of everything that affects a single scene's rendered MP4."""
     file_sigs: list[str] = [_file_sig(assets_dir / "bg" / scene.background)]
-    if scene.split_screen.panel_a_background:
-        file_sigs.append(_file_sig(assets_dir / "bg" / scene.split_screen.panel_a_background))
-    if scene.ambient_sfx:
-        file_sigs.append(_file_sig(assets_dir / "sfx" / scene.ambient_sfx))
-    if scene.drone_sfx:
-        file_sigs.append(_file_sig(assets_dir / "sfx" / scene.drone_sfx))
-    for trig in scene.sfx_triggers:
-        file_sigs.append(_file_sig(assets_dir / "sfx" / trig.sfx_id))
     if scene.video_override:
         file_sigs.append(_file_sig(assets_dir / scene.video_override))
-    for ch in scene.characters:
-        file_sigs.append(_file_sig(assets_dir / "chars" / f"{ch.char_id}_{ch.expression}_mouth_closed.png"))
-        file_sigs.append(_file_sig(assets_dir / "chars" / f"{ch.char_id}.png"))
 
     payload = {
         "cache_ver": RENDER_CACHE_VERSION,
@@ -128,27 +115,29 @@ def _compute_scene_hash(
         "caption_style": script.caption_style,
         "scene_index": scene_index,
         "is_last_scene": is_last_scene,
+        "global_start_frame": plan.global_start_frame,
         "scene": scene.model_dump(),
         "plan_frames": plan.frame_count,
-        "plan_dawn_start": plan.dawn_start_sec,
         "lines": [
             {
                 "text": ln.text,
                 "speaker": ln.speaker,
+                "is_narrator": ln.is_narrator,
                 "delivery": ln.delivery,
                 "start": ln.start_in_scene_sec,
                 "end": ln.end_in_scene_sec,
                 "tts": ln.tts_backend,
                 "words": [w.model_dump() for w in ln.words],
-                "env_len": len(ln.mouth_envelope_30fps),
                 "env_sum": round(sum(ln.mouth_envelope_30fps), 2),
+                "red": ln.red_keywords,
+                "cyan": ln.cyan_keywords,
+                "amber": ln.amber_keywords,
             }
             for ln in plan.lines
         ],
         "assets": file_sigs,
     }
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
-    return digest[:12]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
 def run_episode_pipeline(
@@ -157,7 +146,7 @@ def run_episode_pipeline(
     on_event: Callable[[EmployeeEvent], None] | None = None,
     use_cache: bool = True,
 ) -> QAReport:
-    """Execute the full Two-Gate, scene-cached 1080x1920 @ 30fps horror pipeline."""
+    """Execute the full v2 Two-Gate, scene-cached 1080x1920 @ 30fps horror pipeline."""
     t_start = time.perf_counter()
     root = (project_root or Path(__file__).resolve().parent.parent).resolve()
     assets_dir = root / "assets"
@@ -184,22 +173,21 @@ def run_episode_pipeline(
     try:
         # 1. DIRECTOR — Gate 1 Pre-Flight QA
         active_emp = "director"
-        _emit(on_event, "director", "working", 20.0, f"Auditing {episode_path.name} (Law 13, timers, real alpha)...", episode_stem)
+        _emit(on_event, "director", "working", 20.0, f"Auditing {episode_path.name} (Law 13, timers, assets)...", episode_stem)
         script = EpisodeScript.model_validate(json.loads(episode_path.read_text(encoding="utf-8")))
         preflight = run_preflight_qa(script, assets_dir)
         if not preflight.passed:
-            msg = " | ".join(preflight.errors)
-            raise ValueError(f"Pre-Flight QA FAILED: {msg}")
+            raise ValueError(f"Pre-Flight QA FAILED: {' | '.join(preflight.errors)}")
         _emit(
             on_event,
             "director",
             "done",
             100.0,
-            f"Gate 1 PASS — '{script.title}' ({preflight.total_words} words, ~{preflight.estimated_duration_sec}s, {len(script.scenes)} scenes).",
+            f"Gate 1 PASS — '{script.title}' ({preflight.total_words} words, {len(script.scenes)} shots).",
             episode_stem,
         )
 
-        # 2. SOUND BOOTH — Kokoro INT8 + Horror Vocal DSP (released right after!)
+        # 2. SOUND BOOTH — Kokoro INT8 + TTS Lexicon + Horror Vocal DSP
         active_emp = "sound_booth"
         _emit(on_event, "sound_booth", "working", 5.0, "Loading local zero-rate-limit voice booth...", episode_stem)
         scene_plans, tts_backend, align_backend = build_episode_audio_plan(
@@ -218,35 +206,29 @@ def run_episode_pipeline(
             episode_stem,
         )
 
-        # Pre-bake tiny reusable overlays once per episode (~2.5 MB RAM total)
         fog_tex = _create_fog_texture(seed=13 + script.night_number)
         flashlight_mask = _create_flashlight_mask()
         night_pill_img = _build_night_pill_2x(script.night_number)
         bottom_grad = _create_bottom_gradient()
 
         scene_silent_paths: list[Path] = []
-        scene_hashes: list[str] = []
-        all_hud_boxes: list[BoundingBoxRecord] = []
+        telemetries: list[SceneRenderTelemetry] = []
         cached_reused = 0
         total_scenes = len(script.scenes)
 
-        # 3. 2D ANIMATOR — Scene-cached sub-pixel frame pipe
+        # 3. 2D ANIMATOR — 3-plane parallax + procedural char_rig + events + A/B split
         active_emp = "animator"
-        _emit(on_event, "animator", "working", 2.0, f"Rendering {total_scenes} scene(s) with sub-pixel AFFINE + HUD...", episode_stem)
+        _emit(on_event, "animator", "working", 2.0, f"Rendering {total_scenes} v2 shot(s) with 3-plane parallax & rigging...", episode_stem)
         for s_idx, (scene, plan) in enumerate(zip(script.scenes, scene_plans)):
             is_last = s_idx == total_scenes - 1
             sc_hash = _compute_scene_hash(script, scene, plan, s_idx, is_last, assets_dir)
-            scene_hashes.append(sc_hash)
-            cached_muxed = cache_root / f"{scene.scene_id}_{sc_hash}_muxed.mp4"
             cached_silent = cache_root / f"{scene.scene_id}_{sc_hash}_silent.mp4"
-            bbox_meta = cache_root / f"{scene.scene_id}_{sc_hash}_boxes.json"
+            meta_json = cache_root / f"{scene.scene_id}_{sc_hash}_telemetry.json"
 
-            if use_cache and cached_muxed.is_file() and cached_muxed.stat().st_size > 1000:
+            if use_cache and cached_silent.is_file() and cached_silent.stat().st_size > 1000 and meta_json.is_file():
                 cached_reused += 1
                 scene_silent_paths.append(cached_silent)
-                if bbox_meta.is_file():
-                    for rec in json.loads(bbox_meta.read_text(encoding="utf-8")):
-                        all_hud_boxes.append(BoundingBoxRecord.model_validate(rec))
+                telemetries.append(SceneRenderTelemetry.model_validate(json.loads(meta_json.read_text(encoding="utf-8"))))
                 pct = ((s_idx + 1) / float(total_scenes)) * 100.0
                 _emit(on_event, "animator", "working", pct, f"Cache HIT on {scene.scene_id} [{sc_hash}] (0.0s!)", episode_stem)
                 continue
@@ -256,7 +238,7 @@ def run_episode_pipeline(
                 span = (done_f / float(max(1, total_f))) * (100.0 / float(total_scenes))
                 _emit(on_event, "animator", "working", base + span, f"{_sid}: piped frame {done_f}/{total_f}", episode_stem)
 
-            boxes = render_single_scene_silent_mp4(
+            telem = render_single_scene_silent_mp4(
                 script=script,
                 scene=scene,
                 plan=plan,
@@ -270,8 +252,8 @@ def run_episode_pipeline(
                 bottom_grad=bottom_grad,
                 on_frame_progress=_on_frame,
             )
-            bbox_meta.write_text(json.dumps([b.model_dump() for b in boxes]), encoding="utf-8")
-            all_hud_boxes.extend(boxes)
+            meta_json.write_text(json.dumps(telem.model_dump()), encoding="utf-8")
+            telemetries.append(telem)
             scene_silent_paths.append(cached_silent)
 
         del fog_tex, flashlight_mask, night_pill_img, bottom_grad
@@ -281,43 +263,27 @@ def run_episode_pipeline(
             "animator",
             "done",
             100.0,
-            f"All {total_scenes} scene(s) ready ({cached_reused} cache hit(s), {total_scenes - cached_reused} rendered).",
+            f"All {total_scenes} shot(s) ready ({cached_reused} cache hit(s), {total_scenes - cached_reused} rendered).",
             episode_stem,
         )
 
-        # 4. HORROR MIXER — Scene-chunked mix + dead-silence whisper cuts + concat -c copy
+        # 4. HORROR MIXER — Continuous cinema mix + two-pass -16 LUFS master mux
         active_emp = "horror_mixer"
-        _emit(on_event, "horror_mixer", "working", 8.0, "Mixing horror drone, SFX cues & whisper dead-silence cuts...", episode_stem)
-        muxed_scene_paths: list[Path] = []
-        max_peak_dbfs = -96.0
-        for s_idx, (scene, plan, sc_hash, silent_mp4) in enumerate(
-            zip(script.scenes, scene_plans, scene_hashes, scene_silent_paths)
-        ):
-            cached_muxed = cache_root / f"{scene.scene_id}_{sc_hash}_muxed.mp4"
-            if use_cache and cached_muxed.is_file() and cached_muxed.stat().st_size > 1000:
-                muxed_scene_paths.append(cached_muxed)
-                max_peak_dbfs = max(max_peak_dbfs, -1.2)
-            else:
-                scene_wav = build_dir / f"{scene.scene_id}_mix.wav"
-                peak = mix_single_scene_audio(scene, plan, assets_dir, scene_wav)
-                max_peak_dbfs = max(max_peak_dbfs, peak)
-                mux_scene_chunk(silent_mp4, scene_wav, cached_muxed)
-                silent_mp4.unlink(missing_ok=True)
-                scene_wav.unlink(missing_ok=True)
-                muxed_scene_paths.append(cached_muxed)
-            pct = ((s_idx + 1) / float(total_scenes)) * 82.0
-            _emit(on_event, "horror_mixer", "working", pct, f"Mixed & muxed scene {s_idx + 1}/{total_scenes} ({scene.scene_id})", episode_stem)
+        _emit(on_event, "horror_mixer", "working", 20.0, "Mixing continuous drone (-20 dB), rain, riser, dead-silence cut & sting...", episode_stem)
+        master_wav = build_dir / "master_mix.wav"
+        peak_dbfs = mix_episode_master_audio(script, scene_plans, assets_dir, master_wav)
 
         concat_list = build_dir / "concat_list.txt"
-        _emit(on_event, "horror_mixer", "working", 90.0, "Stitching scenes (-c:v copy) + EBU R128 -14 LUFS...", episode_stem)
-        concat_scenes_to_final_mp4(muxed_scene_paths, final_mp4, concat_list)
-        _emit(on_event, "horror_mixer", "done", 100.0, f"Stitched {final_mp4.name} locally (0 video re-encodes).", episode_stem)
+        _emit(on_event, "horror_mixer", "working", 68.0, "Two-pass EBU R128 -16 LUFS / <=-1.0 dBTP master mux (-c:v copy)...", episode_stem)
+        stitch_and_master_episode_mp4(scene_silent_paths, master_wav, final_mp4, concat_list)
+        _emit(on_event, "horror_mixer", "done", 100.0, f"Mastered {final_mp4.name} locally (-16 LUFS target).", episode_stem)
 
-        # 5. QA INSPECTOR — Gate 2 single-pass FFmpeg QA + contact sheet
+        # 5. QA INSPECTOR — Gate 2 Expanded v2 Automated QA
         active_emp = "qa_inspector"
-        _emit(on_event, "qa_inspector", "working", 30.0, "Running single-pass ebur128, blackdetect, freezedetect & safe-zone QA...", episode_stem)
+        _emit(on_event, "qa_inspector", "working", 30.0, "Running v2 Gate 2 QA (1:1 timer, shot rhythm, caption orphans, A/B split)...", episode_stem)
         elapsed = time.perf_counter() - t_start
         report = run_post_render_qa(
+            script=script,
             episode_stem=episode_stem,
             final_mp4=final_mp4,
             exports_root=exports_root,
@@ -325,8 +291,8 @@ def run_episode_pipeline(
             contact_sheet_path=contact_sheet_path,
             preflight=preflight,
             scene_plans=scene_plans,
-            hud_boxes=all_hud_boxes,
-            max_scene_peak_dbfs=round(max_peak_dbfs, 2) if max_peak_dbfs > -90 else -1.2,
+            telemetries=telemetries,
+            max_scene_peak_dbfs=peak_dbfs,
             cached_scenes_reused=cached_reused,
             tts_backend_used=tts_backend,
             alignment_backend_used=align_backend,
@@ -334,7 +300,6 @@ def run_episode_pipeline(
         )
         verdict = "PASSED" if report.passed else "FAILED"
 
-        # Optional post-render Google Drive backup (local export is already safe!)
         if load_gdrive_settings(root).enabled:
             _emit(on_event, "qa_inspector", "working", 92.0, "Backing up MP4 & QA report to Google Drive...", episode_stem)
             sync_files = [final_mp4, qa_json_path]
@@ -356,7 +321,7 @@ def run_episode_pipeline(
             "qa_inspector",
             "done" if report.passed else "error",
             100.0,
-            f"QA {verdict} in {elapsed:.1f}s | {report.integrated_lufs} LUFS | black={report.black_frames_detected} | cache={cached_reused}/{total_scenes}",
+            f"QA {verdict} in {elapsed:.1f}s | {report.integrated_lufs} LUFS | 1:1={report.timer_monotonic_1to1} | orphans={report.caption_orphan_free}",
             episode_stem,
         )
         return report
@@ -379,20 +344,27 @@ def _print_summary(report: QAReport) -> None:
     print(f"  Codecs        : {report.video_codec} ({report.pixel_format}) / {report.audio_codec}")
     print(f"  Duration      : video={report.video_duration_sec}s | audio={report.audio_duration_sec}s | drift={report.av_sync_drift_sec}s")
     print(f"  Loudness      : {report.integrated_lufs} LUFS | True Peak: {report.true_peak_dbtp} dBTP")
+    print(f"  v2 Gates      : timer_1to1={report.timer_monotonic_1to1} | max_static={report.max_static_shot_sec}s | orphan_free={report.caption_orphan_free} | ab_split={report.ending_ab_split_verified} (tail={report.ending_audio_tail_sec}s)")
     print(f"  Glitches      : black={report.black_frames_detected} | freezes={report.unexpected_freezes_detected} | safe_zone={report.safe_zone_clean}")
-    print(f"  Cache Reuse   : {report.cached_scenes_reused}/{report.total_scenes} scene(s)")
+    print(f"  Cache Reuse   : {report.cached_scenes_reused}/{report.total_scenes} shot(s)")
     print(f"  TTS Backend   : {report.tts_backend_used}")
     print(f"  File Size     : {report.file_size_bytes / (1024 * 1024):.2f} MB | Time: {report.render_time_sec}s")
+    if report.warnings:
+        for w in report.warnings:
+            print(f"  WARNING       : {w}")
+    failed_checks = [k for k, v in report.checks.items() if not v]
+    if failed_checks:
+        print(f"  FAILED CHECKS : {', '.join(failed_checks)}")
     print("=" * 68)
 
 
 def _cli() -> int:
     parser = argparse.ArgumentParser(
         prog="hatinggabi-studio",
-        description="100% local, zero-rate-limit CPU-only 2D horror Shorts factory (1080x1920 @ 30fps).",
+        description="100% local, zero-rate-limit CPU-only v2 2D horror Shorts factory (1080x1920 @ 30fps).",
     )
     parser.add_argument("episode", nargs="?", default="episodes/night_05_manananggal_roof.json")
-    parser.add_argument("--seed", action="store_true", help="Ensure demo horror assets exist first.")
+    parser.add_argument("--seed", action="store_true", help="Ensure v2 demo horror assets exist first.")
     parser.add_argument("--batch", action="store_true", help="Render ALL episodes in ./episodes/ sequentially.")
     parser.add_argument("--preflight-only", action="store_true", help="Run Gate 1 Pre-Flight QA only.")
     parser.add_argument("--no-cache", action="store_true", help="Force re-render all scenes ignoring hash cache.")

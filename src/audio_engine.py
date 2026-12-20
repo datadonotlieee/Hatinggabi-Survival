@@ -34,6 +34,7 @@ import numpy as np
 
 from src.schema import (
     DeliveryStyle,
+    DialogueLine,
     EpisodeScript,
     SceneAudioPlan,
     SynthesizedLine,
@@ -48,8 +49,13 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 SAMPLE_RATE = 24000
 
-# Subtle pronunciation guide for Philippine folklore terms so English TTS nails them
+# TTS-only pronunciation lexicon (NEVER alters verbatim on-screen captions!)
 _FOLKLORE_PHONETIC_TEXT: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(?i)\b(?:3|three)(?::00)?\s*a\.?m\.?(?=\s|$|[,;!?'\"])"), "three A M"),
+    (re.compile(r"(?i)\b(\d{1,2})(?::00)?\s*a\.?m\.?(?=\s|$|[,;!?'\"])"), r"\1 A M"),
+    (re.compile(r"(?i)\b(\d{1,2})(?::00)?\s*p\.?m\.?(?=\s|$|[,;!?'\"])"), r"\1 P M"),
+    (re.compile(r"(?i)\b(one|two|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*a\.?m\.?(?=\s|$|[,;!?'\"])"), r"\1 A M"),
+    (re.compile(r"(?i)\b(one|two|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*p\.?m\.?(?=\s|$|[,;!?'\"])"), r"\1 P M"),
     (re.compile(r"\bhatinggabi\b", re.IGNORECASE), "hah-ting-gah-bee"),
     (re.compile(r"\bmanananggal\b", re.IGNORECASE), "mah-nah-nahng-gahl"),
     (re.compile(r"\btikbalang\b", re.IGNORECASE), "teek-bah-lahng"),
@@ -62,9 +68,13 @@ _FOLKLORE_PHONETIC_TEXT: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bkapre\b", re.IGNORECASE), "kahp-reh"),
     (re.compile(r"\bduwende\b", re.IGNORECASE), "doo-wehn-deh"),
     (re.compile(r"\bkubo\b", re.IGNORECASE), "koo-boh"),
+    (re.compile(r"\bnipa\b", re.IGNORECASE), "nee-pah"),
+    (re.compile(r"\byero\b", re.IGNORECASE), "yeh-roh"),
     (re.compile(r"\bjuan\b", re.IGNORECASE), "hwahn"),
     (re.compile(r"\bbantay\b", re.IGNORECASE), "bahn-tie"),
 ]
+
+_ABBREV_END_RE = re.compile(r"(?i)^(?:[ap]\.m\.|mr\.|mrs\.|ms\.|dr\.|st\.)$")
 
 # ARPAbet -> Kokoro IPA subset (used only if espeak-ng DLL is ever blocked)
 _ARPA_TO_IPA: dict[str, str] = {
@@ -156,6 +166,15 @@ def _prep_text_for_tts(text: str) -> str:
     return cleaned
 
 
+def _infer_is_narrator(line: DialogueLine) -> bool:
+    if line.is_narrator is not None:
+        return line.is_narrator
+    if line.speaker.lower() == "narrator":
+        return True
+    low = line.text.lower()
+    return any(p in low for p in ("since you chose", "if you took choice", "instead, you", "now you decide", "now decide"))
+
+
 def _split_clauses_with_words(text: str) -> list[tuple[list[str], float]]:
     """Split line text into natural spoken clauses while preserving exact tokens."""
     tokens = text.split()
@@ -163,9 +182,12 @@ def _split_clauses_with_words(text: str) -> list[tuple[list[str], float]]:
         return []
     clauses: list[tuple[list[str], float]] = []
     current: list[str] = []
-    for tok in tokens:
+    last_i = len(tokens) - 1
+    for i, tok in enumerate(tokens):
         current.append(tok)
         clean = tok.rstrip("*\"')")
+        if _ABBREV_END_RE.match(clean) and i < last_i:
+            continue
         if clean.endswith(("...", "…")):
             clauses.append((current, 0.28))
             current = []
@@ -578,19 +600,20 @@ def build_episode_audio_plan(
     total_lines = max(1, sum(len(s.dialogue) for s in script.scenes))
     processed = 0
     scene_plans: list[SceneAudioPlan] = []
-    timeline_cursor_sec = 0.0
-    dawn_cursor_sec = float(parse_mmss(script.dawn_countdown_start))
+    global_frame_cursor = 0
+    global_start_countdown = float(parse_mmss(script.dawn_countdown_start))
     actual_backends_used: set[str] = set()
     align_backends_used: set[str] = set()
 
     try:
         for scene in script.scenes:
-            if scene.dawn_timer_start is not None:
-                dawn_cursor_sec = float(parse_mmss(scene.dawn_timer_start))
-            scene_dawn_start = max(1.0, dawn_cursor_sec)
+            # Strict global 1:1 clock — ignores per-scene hardcoded offsets!
+            timeline_cursor_sec = global_frame_cursor / float(script.fps)
+            scene_dawn_start = max(0.0, global_start_countdown - timeline_cursor_sec)
 
             scene_lines: list[SynthesizedLine] = []
-            scene_cursor_sec = 0.25 if scene.dialogue else 0.0
+            scene_cursor_sec = 0.16 if scene.dialogue else 0.0
+            last_speech_end_sec = 0.0
 
             for line_idx, line in enumerate(scene.dialogue):
                 raw_wav = tts_dir / f"{scene.scene_id}_line_{line_idx:02d}_raw.wav"
@@ -655,8 +678,11 @@ def build_episode_audio_plan(
                         speaker=line.speaker,
                         text=line.text,
                         delivery=line.delivery,
+                        is_narrator=_infer_is_narrator(line),
                         whisper_silence_cut=line.whisper_silence_cut or (line.delivery == "whisper"),
                         red_keywords=line.red_keywords,
+                        cyan_keywords=line.cyan_keywords,
+                        amber_keywords=line.amber_keywords,
                         wav_path=str(dsp_wav),
                         duration_sec=round(duration, 4),
                         start_in_scene_sec=round(scene_cursor_sec, 4),
@@ -667,6 +693,7 @@ def build_episode_audio_plan(
                         mouth_envelope_30fps=envelope,
                     )
                 )
+                last_speech_end_sec = scene_cursor_sec + duration
                 scene_cursor_sec += duration + line.pause_after_sec
                 processed += 1
                 if on_progress:
@@ -676,7 +703,10 @@ def build_episode_audio_plan(
                         f"Voiced {processed}/{total_lines} [{line.delivery}] via {used_backend}",
                     )
 
-            raw_duration = max(scene.min_duration_sec, scene_cursor_sec + 0.18)
+            if scene.ending_choice.enabled:
+                raw_duration = max(scene.min_duration_sec, last_speech_end_sec + scene.ending_choice.sting_tail_sec)
+            else:
+                raw_duration = max(scene.min_duration_sec, scene_cursor_sec + 0.14)
             frame_count = max(1, int(math.ceil(raw_duration * script.fps)))
             exact_duration = frame_count / float(script.fps)
 
@@ -684,14 +714,14 @@ def build_episode_audio_plan(
                 SceneAudioPlan(
                     scene_id=scene.scene_id,
                     start_sec=round(timeline_cursor_sec, 4),
+                    global_start_frame=global_frame_cursor,
                     duration_sec=round(exact_duration, 4),
                     frame_count=frame_count,
                     dawn_start_sec=round(scene_dawn_start, 2),
                     lines=scene_lines,
                 )
             )
-            timeline_cursor_sec += exact_duration
-            dawn_cursor_sec = max(1.0, scene_dawn_start - exact_duration)
+            global_frame_cursor += frame_count
     finally:
         if kokoro_engine is not None:
             kokoro_engine.close()

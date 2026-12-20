@@ -1,0 +1,277 @@
+{
+  "episode_id": "night_07_the_woman_at_the_3_am_waiting_shed",
+  "title": "The Woman at the 3 AM Waiting Shed",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 7,
+  "dawn_countdown_start": "02:05",
+  "continues_from_choice": "B",
+  "max_word_cap": 190,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "scene_01_whisper",
+      "background": "provincial_highway_fog.png",
+      "dawn_timer_start": "02:05",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "slow_zoom_in",
+        "intensity": 0.1
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": true,
+        "darkness_level": 0.42,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "scared",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Since you chose B, the provincial highway went dead quiet under the flickering amber streetlight. A figure stood inside the waiting shed.",
+          "delivery": "whisper",
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "highway",
+            "dead",
+            "waiting",
+            "shed"
+          ],
+          "voice": "default",
+          "speed": 0.92,
+          "pause_after_sec": 0.36
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.25,
+          "gain_db": -7.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "scene_02_split",
+      "background": "provincial_highway_fog.png",
+      "dawn_timer_start": "01:49",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "pan_right",
+        "intensity": 0.07
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": true,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": true,
+        "layout": "top_bottom",
+        "panel_a_background": "sari_sari_midnight.png",
+        "panel_a_char_id": "juan",
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.9,
+          "expression": "scared",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.9,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "If you kept driving past the bridge, her reflection stayed in the mirror. Instead, the engine stalled right in the fog.",
+          "delivery": "urgent",
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "fog"
+          ],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.34
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "radio_static.wav",
+          "offset_sec": 0.4,
+          "gain_db": -7.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "scene_03_whisper",
+      "background": "provincial_highway_fog.png",
+      "dawn_timer_start": "01:33",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "slow_zoom_in",
+        "intensity": 0.1
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": true,
+        "darkness_level": 0.42,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "scared",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Do not make eye contact... her white veil is closer to the windshield now.",
+          "delivery": "whisper",
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "not",
+            "white",
+            "veil"
+          ],
+          "voice": "default",
+          "speed": 0.92,
+          "pause_after_sec": 0.36
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.25,
+          "gain_db": -7.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "scene_04_climax",
+      "background": "abandoned_chapel_corridor.png",
+      "dawn_timer_start": "01:17",
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -22.0,
+      "camera": {
+        "effect": "jumpscare_lunge",
+        "intensity": 0.16
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.3,
+        "impact_flash_at_sec": 1.35
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "white_lady",
+          "position": "center",
+          "scale": 1.12,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "The white lady tapped cold fingernails against the glass. Now decide: honk the horn three times, or bolt toward the abandoned chapel.",
+          "delivery": "urgent",
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "white",
+            "lady",
+            "cold",
+            "three",
+            "chapel"
+          ],
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.34
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "rafter_impact.wav",
+          "offset_sec": 1.35,
+          "gain_db": -2.5
+        },
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 2.4,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    }
+  ]
+}

@@ -440,8 +440,7 @@ import { initGbaOffice } from "/static/gba_office.js";
     } catch (_) {}
   }
 
-  gdMode.addEventListener("change", toggleGdModeFields);
-  btnGdSaveSettings.addEventListener("click", async () => {
+  async function persistGdriveSettings() {
     const res = await fetch("/api/gdrive/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -452,8 +451,14 @@ import { initGbaOffice } from "/static/gba_office.js";
         drive_folder_id: gdFolderId.value.trim(),
       }),
     });
-    if (res.ok) { setGdFeedback("Saved Google Drive settings."); await loadGDriveStatus(); }
-    else setGdFeedback("Failed to save settings.", true);
+    if (res.ok) await loadGDriveStatus();
+    return res.ok;
+  }
+
+  gdMode.addEventListener("change", toggleGdModeFields);
+  btnGdSaveSettings.addEventListener("click", async () => {
+    const ok = await persistGdriveSettings();
+    setGdFeedback(ok ? "Saved Google Drive settings." : "Failed to save settings.", !ok);
   });
   btnGdSaveSecret.addEventListener("click", async () => {
     const raw = gdSecretJson.value.trim();
@@ -482,6 +487,7 @@ import { initGbaOffice } from "/static/gba_office.js";
     btnGdSyncNow.disabled = true;
     setGdFeedback(`Syncing '${stem}' to Google Drive...`);
     try {
+      await persistGdriveSettings();
       const res = await fetch(`/api/gdrive/sync/${encodeURIComponent(stem)}`, { method: "POST" });
       const d = await res.json();
       setGdFeedback(d.message || (d.synced ? "Synced!" : "Sync failed."), !d.synced);

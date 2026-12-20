@@ -13,17 +13,30 @@
   "caption_style": "horror_3color",
   "scenes": [
     {
-      "scene_id": "scene_01_storefront",
+      "scene_id": "shot_01_storefront",
       "background": "sari_sari_midnight.png",
-      "dawn_timer_start": "01:30",
+      "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
       "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
-      "drone_gain_db": -22.0,
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
-        "effect": "slow_zoom_in",
-        "intensity": 0.06
+        "effect": "slow_push_in",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
         "fog_density": 0.25,
@@ -44,7 +57,9 @@
           "char_id": "juan",
           "position": "center",
           "scale": 1.0,
-          "expression": "alert",
+          "expression": "dread",
+          "eye_target": "look_camera",
+          "prop": "lantern",
           "flip_x": false
         }
       ],
@@ -53,16 +68,18 @@
           "speaker": "juan",
           "text": "If you hear three knocks after midnight, lock the shutter.",
           "delivery": "baritone",
+          "is_narrator": true,
           "whisper_silence_cut": false,
           "red_keywords": [
-            "three",
             "knocks",
             "midnight",
             "lock"
           ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
           "voice": "default",
           "speed": 1.0,
-          "pause_after_sec": 0.35
+          "pause_after_sec": 0.3
         }
       ],
       "sfx_triggers": [
@@ -76,22 +93,35 @@
       "transition_in": "fade_black"
     },
     {
-      "scene_id": "scene_02_radio_room",
+      "scene_id": "shot_02_safehouse",
       "background": "bunker_radio_room.png",
       "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
       "ambient_gain_db": -20.0,
       "drone_sfx": "horror_drone_low.wav",
-      "drone_gain_db": -22.0,
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
       "camera": {
         "effect": "handheld_tremor",
-        "intensity": 0.05
+        "intensity": 0.06,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] SALT THE GAP",
+        "option_b_label": "[B] SPRINT INTO THE DARK",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2
       },
       "lighting": {
-        "fog_density": 0.14,
+        "fog_density": 0.18,
         "flashlight_sweep": true,
-        "darkness_level": 0.28,
+        "darkness_level": 0.32,
         "impact_flash_at_sec": null
       },
       "split_screen": {
@@ -107,14 +137,18 @@
           "char_id": "maria",
           "position": "left",
           "scale": 0.94,
-          "expression": "scared",
+          "expression": "whisper_tense",
+          "eye_target": "look_left",
+          "prop": "warning_hand",
           "flip_x": false
         },
         {
           "char_id": "juan",
           "position": "right",
           "scale": 0.94,
-          "expression": "scared",
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
           "flip_x": false
         }
       ],
@@ -123,11 +157,13 @@
           "speaker": "maria",
           "text": "Do not answer the voice outside the door.",
           "delivery": "whisper",
+          "is_narrator": false,
           "whisper_silence_cut": true,
           "red_keywords": [
-            "not",
             "voice"
           ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
           "voice": "default",
           "speed": 1.0,
           "pause_after_sec": 0.35
@@ -135,9 +171,9 @@
       ],
       "sfx_triggers": [
         {
-          "sfx_id": "radio_static.wav",
+          "sfx_id": "wood_rafter_creak.wav",
           "offset_sec": 0.2,
-          "gain_db": -8.0
+          "gain_db": -7.5
         }
       ],
       "min_duration_sec": 2.0,

@@ -30,6 +30,9 @@ SAFE_ZONE_BOTTOM = 1710
 EmployeeId = Literal["director", "sound_booth", "animator", "horror_mixer", "qa_inspector"]
 EmployeeStatus = Literal["idle", "working", "done", "error"]
 DeliveryStyle = Literal["baritone", "urgent", "whisper"]
+ExpressionType = Literal["neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"]
+EyeTarget = Literal["look_camera", "look_up_roof", "look_left", "look_right"]
+PropType = Literal["none", "lantern", "lantern_off", "flashlight", "salt_pouch", "warning_hand"]
 
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
@@ -74,12 +77,14 @@ class SFXTrigger(BaseModel):
 
 
 class CharacterPlacement(BaseModel):
-    """2D character placement and baseline expression for a scene."""
+    """2D character placement, layered props, eye-tracking and expression for a beat."""
 
     char_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     position: Literal["left", "center", "right"] = "center"
     scale: float = Field(default=1.0, ge=0.3, le=2.5)
-    expression: Literal["neutral", "scared", "alert"] = "neutral"
+    expression: ExpressionType = "neutral"
+    eye_target: EyeTarget = "look_camera"
+    prop: PropType = "none"
     flip_x: bool = False
 
 
@@ -87,11 +92,40 @@ class SplitScreenSpec(BaseModel):
     """Frozen Panel A / Active Panel B split-screen layout for choice payoffs."""
 
     enabled: bool = False
-    layout: Literal["top_bottom", "left_right"] = "top_bottom"
+    layout: Literal["top_bottom", "left_right", "side_by_side_recap"] = "top_bottom"
     panel_a_background: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]+$")
     panel_a_char_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]+$")
     panel_a_label: str = Field(default="CHOICE A — FROZEN", max_length=48)
     panel_b_label: str = Field(default="ACTIVE — YOUR PATH", max_length=48)
+
+
+class ImpactShake(BaseModel):
+    """Camera impact recoil shake synced to an SFX hit."""
+
+    offset_sec: float = Field(default=0.0, ge=0.0)
+    intensity: float = Field(default=0.14, ge=0.0, le=0.5)
+    decay_sec: float = Field(default=0.38, ge=0.05, le=2.0)
+
+
+class VisualEvent(BaseModel):
+    """Triggerable animated storytelling event inside a beat."""
+
+    kind: Literal["lantern_kill", "flashlight_sweep", "tin_tear_open", "recap_badge_a", "recap_badge_b"]
+    trigger_sec: float = Field(default=0.0, ge=0.0)
+    duration_sec: float = Field(default=1.5, ge=0.1, le=30.0)
+    label: str = Field(default="", max_length=64)
+
+
+class EndingChoiceSpec(BaseModel):
+    """Mandatory stacked vertical A/B cliffhanger split-screen spec."""
+
+    enabled: bool = False
+    option_a_label: str = Field(default="[A] SALT THE GAP", max_length=48)
+    option_b_label: str = Field(default="[B] SPRINT INTO THE DARK", max_length=48)
+    cta_text: str = Field(default="COMMENT A OR B", max_length=36)
+    option_a_trigger_word: str = Field(default="salt", max_length=32)
+    option_b_trigger_word: str = Field(default="sprint", max_length=32)
+    sting_tail_sec: float = Field(default=1.20, ge=0.85, le=3.0)
 
 
 class LightingFX(BaseModel):
@@ -104,35 +138,44 @@ class LightingFX(BaseModel):
 
 
 class DialogueLine(BaseModel):
-    """Single spoken line inside a scene with horror delivery & caption emphasis."""
+    """Single spoken line inside a scene with horror delivery & semantic caption emphasis."""
 
     speaker: str = Field(..., min_length=1, max_length=64)
     text: str = Field(..., min_length=1, max_length=500)
     delivery: DeliveryStyle = "baritone"
+    is_narrator: bool | None = None
     whisper_silence_cut: bool = False
     red_keywords: list[str] = Field(default_factory=list)
+    cyan_keywords: list[str] = Field(default_factory=list)
+    amber_keywords: list[str] = Field(default_factory=list)
     voice: str = "default"
     speed: float = Field(default=1.0, ge=0.6, le=1.6)
     pause_after_sec: float = Field(default=0.30, ge=0.0, le=5.0)
 
 
 class CameraMotion(BaseModel):
-    """Sub-pixel floating-point camera motion over an overscaled canvas."""
+    """Sub-pixel floating-point virtual 2D camera motion over 3 parallax planes."""
 
     effect: Literal[
         "static",
+        "slow_push_in",
         "slow_zoom_in",
+        "slow_pull_out",
         "slow_zoom_out",
+        "crash_zoom",
         "pan_left",
         "pan_right",
+        "pan_tilt_up",
+        "dutch_tilt",
         "handheld_tremor",
         "jumpscare_lunge",
-    ] = "slow_zoom_in"
-    intensity: float = Field(default=0.06, ge=0.0, le=0.30)
+    ] = "slow_push_in"
+    intensity: float = Field(default=0.08, ge=0.0, le=0.35)
+    dutch_deg: float = Field(default=0.0, ge=-15.0, le=15.0)
 
 
 class SceneSpec(BaseModel):
-    """Definition of one vertical 1080x1920 animated horror scene."""
+    """Definition of one vertical 1080x1920 animated horror scene/shot."""
 
     scene_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     background: str = Field(..., pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -141,8 +184,12 @@ class SceneSpec(BaseModel):
     ambient_sfx: str | None = Field(default="rain_ambience.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
     ambient_gain_db: float = Field(default=-20.0, ge=-48.0, le=0.0)
     drone_sfx: str | None = Field(default="horror_drone_low.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
-    drone_gain_db: float = Field(default=-22.0, ge=-48.0, le=-6.0)
+    drone_gain_db: float = Field(default=-20.0, ge=-48.0, le=-6.0)
+    riser_swell: bool = False
     camera: CameraMotion = Field(default_factory=CameraMotion)
+    impact_shakes: list[ImpactShake] = Field(default_factory=list)
+    visual_events: list[VisualEvent] = Field(default_factory=list)
+    ending_choice: EndingChoiceSpec = Field(default_factory=EndingChoiceSpec)
     lighting: LightingFX = Field(default_factory=LightingFX)
     split_screen: SplitScreenSpec = Field(default_factory=SplitScreenSpec)
     characters: list[CharacterPlacement] = Field(default_factory=list)
@@ -178,8 +225,11 @@ class SynthesizedLine(BaseModel):
     speaker: str
     text: str
     delivery: DeliveryStyle = "baritone"
+    is_narrator: bool = False
     whisper_silence_cut: bool = False
     red_keywords: list[str] = Field(default_factory=list)
+    cyan_keywords: list[str] = Field(default_factory=list)
+    amber_keywords: list[str] = Field(default_factory=list)
     wav_path: str
     duration_sec: float = Field(..., ge=0.0)
     start_in_scene_sec: float = Field(..., ge=0.0)
@@ -195,6 +245,7 @@ class SceneAudioPlan(BaseModel):
 
     scene_id: str
     start_sec: float = Field(..., ge=0.0)
+    global_start_frame: int = Field(default=0, ge=0)
     duration_sec: float = Field(..., gt=0.0)
     frame_count: int = Field(..., ge=1)
     dawn_start_sec: float = Field(default=150.0, ge=0.0)
@@ -209,6 +260,29 @@ class BoundingBoxRecord(BaseModel):
     y1: int
     x2: int
     y2: int
+
+
+class CaptionChunkRecord(BaseModel):
+    """Telemetry record for one rendered caption chunk (orphan/line-count QA)."""
+
+    scene_id: str
+    words: list[str]
+    lines: list[list[str]]
+    line_count: int
+    has_orphan: bool = False
+
+
+class SceneRenderTelemetry(BaseModel):
+    """Per-scene deterministic render telemetry feeding Gate 2 QA."""
+
+    scene_id: str
+    duration_sec: float
+    camera_effect: str
+    static_hold_sec: float
+    frame_timers: list[int] = Field(default_factory=list)
+    hud_boxes: list[BoundingBoxRecord] = Field(default_factory=list)
+    caption_chunks: list[CaptionChunkRecord] = Field(default_factory=list)
+    rendered_ab_split: bool = False
 
 
 class PreFlightReport(BaseModel):
@@ -246,6 +320,11 @@ class QAReport(BaseModel):
     unexpected_freezes_detected: int = 0
     whisper_silence_cuts_verified: bool = True
     safe_zone_clean: bool = True
+    timer_monotonic_1to1: bool = True
+    max_static_shot_sec: float = 0.0
+    caption_orphan_free: bool = True
+    ending_ab_split_verified: bool = True
+    ending_audio_tail_sec: float = 0.0
     cached_scenes_reused: int = 0
     total_scenes: int = 0
     gdrive_synced: bool = False
