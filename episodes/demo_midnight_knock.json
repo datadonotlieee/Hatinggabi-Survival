@@ -1,0 +1,111 @@
+{
+  "episode_id": "demo_midnight_knock",
+  "title": "Rule #1 After Midnight",
+  "subtitle": "Hatinggabi Survival",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "karaoke_bottom",
+  "scenes": [
+    {
+      "scene_id": "scene_01_storefront",
+      "background": "sari_sari_midnight.png",
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -19.0,
+      "camera": {
+        "effect": "slow_zoom_in",
+        "intensity": 0.06
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "alert",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "If you hear three knocks after midnight, lock the sari-sari shutter.",
+          "voice": "default",
+          "speed": 1.0,
+          "pause_after_sec": 0.4
+        },
+        {
+          "speaker": "juan",
+          "text": "Do not ask who is standing in the rain.",
+          "voice": "default",
+          "speed": 0.96,
+          "pause_after_sec": 0.35
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.35,
+          "gain_db": -4.0
+        }
+      ],
+      "min_duration_sec": 3.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "scene_02_radio_room",
+      "background": "bunker_radio_room.png",
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -22.0,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.04
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.94,
+          "expression": "scared",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.94,
+          "expression": "scared",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Juan, stay back from the door. The radio just warned us.",
+          "voice": "default",
+          "speed": 1.02,
+          "pause_after_sec": 0.35
+        },
+        {
+          "speaker": "juan",
+          "text": "Lights off. Wait until the morning bell.",
+          "voice": "default",
+          "speed": 0.95,
+          "pause_after_sec": 0.5
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "radio_static.wav",
+          "offset_sec": 0.2,
+          "gain_db": -8.0
+        },
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 1.6,
+          "gain_db": -7.0
+        }
+      ],
+      "min_duration_sec": 3.0,
+      "transition_in": "fade_black"
+    }
+  ]
+}
