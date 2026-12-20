@@ -1,17 +1,21 @@
-import { initCageOffice3D } from "/static/office3d.js";
+import { initGbaOffice } from "/static/gba_office.js";
 
 (() => {
   const $ = (sel) => document.querySelector(sel);
 
+  // Toolbar / stage
+  const appViewport = $("#app-viewport");
   const healthConn = $("#health-conn");
-  const healthTts = $("#health-tts");
-  const healthFfmpeg = $("#health-ffmpeg");
-  const healthFfprobe = $("#health-ffprobe");
   const healthJob = $("#health-job");
   const officeClock = $("#office-clock");
-  const onAirSign = $("#on-air-sign");
-  const activeWorkerHint = $("#active-worker-hint");
+  const btnNight = $("#btn-night-toggle");
+  const btnDropReel = $("#btn-drop-reel");
+  const btnToggleSidebar = $("#btn-toggle-sidebar");
+  const screenWrap = $("#gba-screen-wrap");
+  const canvas = $("#gba-canvas");
+  const roster = $("#roster");
 
+  // Story tab
   const templateBar = $("#template-bar");
   const sbTitle = $("#sb-title");
   const sbNight = $("#sb-night");
@@ -20,18 +24,17 @@ import { initCageOffice3D } from "/static/office3d.js";
   const sbInput = $("#storyboard-input");
   const btnPreviewCompile = $("#btn-preview-compile");
   const btnSubmitSb = $("#btn-submit-storyboard");
-  const btnBatch = $("#btn-batch");
   const btnSeed = $("#btn-seed");
-  const btnDropReel = $("#btn-drop-reel");
-
+  const editorFeedback = $("#editor-feedback");
   const advancedDrawer = $("#advanced-drawer");
   const episodeSelect = $("#episode-select");
   const episodeEditor = $("#episode-editor");
   const btnPreflight = $("#btn-preflight");
   const btnSave = $("#btn-save");
   const btnRender = $("#btn-render");
-  const editorFeedback = $("#editor-feedback");
 
+  // Vault tab
+  const vaultDot = $("#vault-dot");
   const exportSelect = $("#export-select");
   const btnToggleSheet = $("#btn-toggle-sheet");
   const previewVideo = $("#preview-video");
@@ -41,9 +44,7 @@ import { initCageOffice3D } from "/static/office3d.js";
   const qaMetrics = $("#qa-metrics");
   const qaChecks = $("#qa-checks");
 
-  const studioLog = $("#studio-log");
-  const btnClearLog = $("#btn-clear-log");
-
+  // Drive tab
   const gdStatusPill = $("#gd-status-pill");
   const gdEnabled = $("#gd-enabled");
   const gdMode = $("#gd-mode");
@@ -58,40 +59,103 @@ import { initCageOffice3D } from "/static/office3d.js";
   const btnGdSaveSettings = $("#btn-gd-save-settings");
   const btnGdSyncNow = $("#btn-gd-sync-now");
   const gdFeedback = $("#gd-feedback");
+  const btnBatch = $("#btn-batch");
+
+  // Log tab
+  const healthTts = $("#health-tts");
+  const healthFfmpeg = $("#health-ffmpeg");
+  const healthFfprobe = $("#health-ffprobe");
+  const studioLog = $("#studio-log");
+  const btnClearLog = $("#btn-clear-log");
 
   let exportsCache = [];
   let showSheet = false;
   let sse = null;
+  let nightMode = false;
+  let activeTab = "story";
 
-  // Boot 3D WebGL Cage Office
-  const office3d = initCageOffice3D(
-    $("#office-3d-canvas"),
-    $("#office-3d-overlays"),
-    (empId) => {
-      activeWorkerHint.textContent = `Camera focused on ${empId.replace("_", " ").toUpperCase()}`;
-    }
-  );
-
-  // Camera preset buttons
-  document.querySelectorAll(".btn-cam[data-cam]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".btn-cam[data-cam]").forEach((b) => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
-      office3d.setCameraPreset(btn.dataset.cam);
-    });
+  // ------------------------------------------------------------------
+  // Boot the GBA lab engine
+  // ------------------------------------------------------------------
+  const lab = initGbaOffice(canvas, $("#gba-speaker"), $("#gba-dialog-text"), (empId) => {
+    highlightRoster(empId);
   });
 
-  if (btnDropReel) {
-    btnDropReel.addEventListener("click", () => {
-      office3d.triggerStoryboardDrop();
-      activeWorkerHint.textContent = "Dropped a test storyboard reel down the intake chute!";
-    });
+  function fitCanvas() {
+    const availW = Math.max(200, screenWrap.clientWidth - 28 - 32);
+    const availH = Math.max(140, screenWrap.clientHeight - 28 - 32);
+    let s = Math.min(availW / 384, availH / 256);
+    s = s >= 2 ? Math.floor(s * 2) / 2 : Math.max(1, s);
+    canvas.style.width = `${Math.round(384 * s)}px`;
+    canvas.style.height = `${Math.round(256 * s)}px`;
   }
+  new ResizeObserver(fitCanvas).observe(screenWrap);
+  window.addEventListener("resize", fitCanvas);
+  fitCanvas();
 
+  // ------------------------------------------------------------------
+  // Toolbar, tabs & roster
+  // ------------------------------------------------------------------
   function tickClock() {
     officeClock.textContent = new Date().toTimeString().slice(0, 8);
   }
 
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll(".side-tab").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
+    document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("is-active", p.dataset.pane === tab));
+    if (tab === "vault") vaultDot.classList.remove("is-on");
+    if (appViewport.classList.contains("sidebar-hidden")) {
+      appViewport.classList.remove("sidebar-hidden");
+      btnToggleSidebar.innerHTML = "&#8677; Panel";
+    }
+  }
+  document.querySelectorAll(".side-tab").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+
+  btnToggleSidebar.addEventListener("click", () => {
+    const hidden = appViewport.classList.toggle("sidebar-hidden");
+    btnToggleSidebar.innerHTML = hidden ? "&#8676; Panel" : "&#8677; Panel";
+    setTimeout(fitCanvas, 280);
+  });
+
+  btnNight.addEventListener("click", () => {
+    nightMode = !nightMode;
+    lab.setNightMode(nightMode);
+    btnNight.innerHTML = nightMode ? "&#127769; Night Shift" : "&#9728; Day Lab";
+  });
+
+  btnDropReel.addEventListener("click", () => lab.triggerStoryboardDrop("Test Cartridge"));
+
+  function highlightRoster(empId) {
+    roster.querySelectorAll(".roster-pill").forEach((p) => {
+      p.style.outline = p.dataset.emp === empId ? "2px solid #ffd166" : "";
+    });
+  }
+  roster.querySelectorAll(".roster-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      lab.focusEmployee(pill.dataset.emp);
+      highlightRoster(pill.dataset.emp);
+    });
+  });
+
+  function updateRoster(emp) {
+    const pill = roster.querySelector(`.roster-pill[data-emp="${emp.employee_id}"]`);
+    if (!pill) return;
+    pill.classList.remove("is-idle", "is-working", "is-done", "is-error");
+    pill.classList.add(`is-${emp.status}`);
+    const pct = pill.querySelector(".rp-pct");
+    if (emp.status === "working") pct.textContent = `${Math.round(emp.progress || 0)}%`;
+    else pct.textContent = emp.status.toUpperCase();
+  }
+
+  function setOnAir(active, stem = "") {
+    lab.setJobActive(active, stem);
+    healthJob.classList.toggle("is-on-air", Boolean(active));
+  }
+
+  // ------------------------------------------------------------------
+  // Shared helpers
+  // ------------------------------------------------------------------
   function setFeedback(text, isError = false) {
     editorFeedback.textContent = text;
     editorFeedback.className = "feedback-line " + (isError ? "feedback-err" : "feedback-ok");
@@ -101,10 +165,10 @@ import { initCageOffice3D } from "/static/office3d.js";
     const row = document.createElement("div");
     row.className = "log-line" + (entry.level === "error" ? " log-err" : "");
     const ts = new Date((entry.timestamp || Date.now() / 1000) * 1000).toTimeString().slice(0, 8);
-    row.innerHTML = `<span class="log-ts">${ts}</span><span class="log-src">[${entry.source || "Studio"}]</span><span class="log-msg"></span>`;
+    row.innerHTML = `<span class="log-ts">${ts}</span><span class="log-src">[${entry.source || "Lab"}]</span><span class="log-msg"></span>`;
     row.querySelector(".log-msg").textContent = entry.message || "";
     studioLog.appendChild(row);
-    while (studioLog.childElementCount > 220) studioLog.removeChild(studioLog.firstChild);
+    while (studioLog.childElementCount > 250) studioLog.removeChild(studioLog.firstChild);
     studioLog.scrollTop = studioLog.scrollHeight;
   }
 
@@ -112,27 +176,26 @@ import { initCageOffice3D } from "/static/office3d.js";
     if (!snap) return;
     let anyWorking = false;
     (snap.employees || []).forEach((emp) => {
-      if (emp.status === "working") {
-        anyWorking = true;
-        activeWorkerHint.textContent = `${emp.name} (${Math.round(emp.progress)}%): ${emp.message}`;
-      }
-      office3d.updateEmployee(emp);
+      if (emp.status === "working") anyWorking = true;
+      lab.updateEmployee(emp);
+      updateRoster(emp);
     });
     const busy = Boolean(snap.active_episode) || anyWorking;
-    office3d.setJobActive(busy);
-    onAirSign.classList.toggle("is-on-air", busy);
-
+    setOnAir(busy, snap.active_episode || "");
     const qLen = (snap.queue_pending || []).length;
     if (snap.active_episode) {
-      healthJob.textContent = qLen > 0 ? `ON AIR: ${snap.active_episode} (+${qLen} queued)` : `ON AIR: ${snap.active_episode}`;
+      healthJob.textContent = qLen > 0 ? `ON AIR: ${snap.active_episode} (+${qLen})` : `ON AIR: ${snap.active_episode}`;
     } else if (qLen > 0) {
-      healthJob.textContent = `Starting queue (${qLen} pending)`;
+      healthJob.textContent = `Queue: ${qLen} pending`;
     } else {
-      healthJob.textContent = "Shift Idle \u2022 Ready for Storyboard";
+      healthJob.textContent = "Shift Idle";
     }
     if (studioLog.childElementCount === 0 && Array.isArray(snap.logs)) snap.logs.forEach(appendLog);
   }
 
+  // ------------------------------------------------------------------
+  // Story tab
+  // ------------------------------------------------------------------
   function getStoryboardPayload() {
     return {
       title: sbTitle.value.trim(),
@@ -150,7 +213,7 @@ import { initCageOffice3D } from "/static/office3d.js";
     sbChoice.value = tpl.continues_from_choice || "";
     sbDawn.value = tpl.dawn_countdown_start || "02:30";
     sbInput.value = tpl.storyboard_text || "";
-    setFeedback(`Loaded storyboard template: ${tpl.label}`);
+    setFeedback(`Loaded template: ${tpl.label}`);
   }
 
   async function loadTemplates() {
@@ -169,16 +232,52 @@ import { initCageOffice3D } from "/static/office3d.js";
     });
   }
 
-  async function loadHealth() {
-    try {
-      const h = await (await fetch("/api/health")).json();
-      healthTts.textContent = `Sound Booth: ${h.tts_backend}`;
-      healthFfmpeg.textContent = `FFmpeg: ${h.ffmpeg.found ? "OK" : "MISSING"}`;
-      healthFfprobe.textContent = `FFprobe: ${h.ffprobe.found ? "OK" : "MISSING"}`;
-    } catch (_) {
-      healthTts.textContent = "Health check error";
+  btnPreviewCompile.addEventListener("click", async () => {
+    const payload = getStoryboardPayload();
+    if (!payload.storyboard_text) { setFeedback("Enter storyboard beats first.", true); return; }
+    const res = await fetch("/api/storyboard/compile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) { setFeedback(`Compile error: ${JSON.stringify(data.detail)}`, true); return; }
+    episodeEditor.value = JSON.stringify(data.script, null, 2);
+    advancedDrawer.open = true;
+    const pf = data.preflight;
+    if (pf.passed) {
+      setFeedback(`Gate 1 PASS — ${data.script.scenes.length} scenes, ${pf.total_words}w, ~${pf.estimated_duration_sec}s.`);
+      lab.say("PROF. DIRECTOR", `Gate 1 PASS! "${data.script.title}" looks ready: ${data.script.scenes.length} scenes, about ${pf.estimated_duration_sec} seconds.`, "director");
+    } else {
+      setFeedback(`Gate 1 FAIL: ${pf.errors.join(" | ")}`, true);
+      lab.say("PROF. DIRECTOR", `Hmm... Gate 1 failed: ${pf.errors[0] || "check the beats"}`, "director");
     }
-  }
+  });
+
+  btnSubmitSb.addEventListener("click", async () => {
+    const payload = getStoryboardPayload();
+    if (!payload.storyboard_text) { setFeedback("Enter storyboard beats first.", true); return; }
+    lab.triggerStoryboardDrop(payload.title || "New Storyboard");
+    const res = await fetch("/api/storyboard/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setFeedback(`Storyboard rejected: ${JSON.stringify(data.detail)}`, true);
+      lab.say("PROF. DIRECTOR", "This storyboard didn't pass Gate 1. Check the STORY tab for details.", "director");
+      return;
+    }
+    episodeEditor.value = JSON.stringify(data.script, null, 2);
+    setFeedback(`Dispatched '${data.stem}' to the lab!`);
+    await loadEpisodes(data.stem);
+  });
+
+  btnSeed.addEventListener("click", async () => {
+    const data = await (await fetch("/api/seed", { method: "POST" })).json();
+    setFeedback(`Assets refreshed (${data.seeded} created).`);
+  });
 
   async function loadEpisodes(selectStem = null) {
     const list = await (await fetch("/api/episodes")).json();
@@ -199,10 +298,41 @@ import { initCageOffice3D } from "/static/office3d.js";
   async function loadEpisodeJson(stem) {
     if (!stem) return;
     const res = await fetch(`/api/episodes/${encodeURIComponent(stem)}`);
-    if (!res.ok) return;
-    episodeEditor.value = JSON.stringify(await res.json(), null, 2);
+    if (res.ok) episodeEditor.value = JSON.stringify(await res.json(), null, 2);
   }
 
+  episodeSelect.addEventListener("change", () => loadEpisodeJson(episodeSelect.value));
+
+  btnPreflight.addEventListener("click", async () => {
+    let parsed;
+    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
+    const res = await fetch("/api/preflight", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
+    const data = await res.json();
+    if (!res.ok) { setFeedback(`Schema error: ${JSON.stringify(data.detail)}`, true); return; }
+    setFeedback(data.passed ? `Gate 1 PASS — ${data.total_words} words.` : `Gate 1 FAIL: ${data.errors.join(" | ")}`, !data.passed);
+  });
+
+  btnSave.addEventListener("click", async () => {
+    let parsed;
+    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
+    const res = await fetch("/api/episodes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
+    const data = await res.json();
+    if (!res.ok) { setFeedback(`Validation error: ${JSON.stringify(data.detail)}`, true); return; }
+    setFeedback(`Saved ./episodes/${data.stem}.json`);
+    await loadEpisodes(data.stem);
+  });
+
+  btnRender.addEventListener("click", async () => {
+    const stem = episodeSelect.value;
+    if (!stem) return;
+    const res = await fetch(`/api/render/${encodeURIComponent(stem)}`, { method: "POST" });
+    const data = await res.json();
+    setFeedback(res.ok ? `Dispatched '${stem}' to the lab!` : (data.detail || "Rejected"), !res.ok);
+  });
+
+  // ------------------------------------------------------------------
+  // Vault tab
+  // ------------------------------------------------------------------
   function renderExportDetails(item, bustCache = false) {
     const ts = bustCache ? `?t=${Date.now()}` : "";
     if (!item) {
@@ -211,6 +341,7 @@ import { initCageOffice3D } from "/static/office3d.js";
       previewEmpty.style.display = "block";
       qaVerdict.textContent = "NONE";
       qaVerdict.className = "status-badge status-idle";
+      qaMetrics.innerHTML = "";
       qaChecks.innerHTML = "";
       return;
     }
@@ -232,17 +363,20 @@ import { initCageOffice3D } from "/static/office3d.js";
     qaVerdict.className = `status-badge ${qa.passed ? "status-passed" : "status-failed"}`;
     const mb = (qa.file_size_bytes / (1024 * 1024)).toFixed(2);
     const driftMs = (qa.av_sync_drift_sec * 1000).toFixed(1);
+    const driveCell = qa.gdrive_synced
+      ? (qa.gdrive_url && qa.gdrive_url.startsWith("http") ? `<a href="${qa.gdrive_url}" target="_blank" rel="noopener">Open in Drive</a>` : "Synced")
+      : "Local only";
     const rows = [
       ["Local Path", item.local_dir],
       ["Resolution", `${qa.width}\u00d7${qa.height} @ ${qa.fps}fps`],
-      ["Codecs", `${qa.video_codec} (${qa.pixel_format}) / ${qa.audio_codec}`],
+      ["Codecs", `${qa.video_codec} / ${qa.audio_codec}`],
       ["Loudness", `${qa.integrated_lufs ?? "-"} LUFS / ${qa.true_peak_dbtp ?? "-"} dBTP`],
       ["A/V Drift", `${driftMs} ms`],
       ["Glitches", `black=${qa.black_frames_detected ?? 0} | freeze=${qa.unexpected_freezes_detected ?? 0}`],
-      ["Cache Reuse", `${qa.cached_scenes_reused ?? 0}/${qa.total_scenes ?? 0} scenes`],
-      ["TTS Backend", qa.tts_backend_used],
+      ["Cache Reuse", `${qa.cached_scenes_reused ?? 0}/${qa.total_scenes ?? 0}`],
+      ["TTS", qa.tts_backend_used],
       ["Size / Time", `${mb} MB / ${qa.render_time_sec}s`],
-      ["Google Drive", qa.gdrive_synced ? (qa.gdrive_url && qa.gdrive_url.startsWith("http") ? `<a href="${qa.gdrive_url}" target="_blank" rel="noopener">Open in Drive</a>` : "Synced") : "Local only"],
+      ["Google Drive", driveCell],
     ];
     qaMetrics.innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     qaChecks.innerHTML = Object.entries(qa.checks || {})
@@ -268,121 +402,16 @@ import { initCageOffice3D } from "/static/office3d.js";
     renderExportDetails(chosen, bustCache);
   }
 
-  function connectSSE() {
-    if (sse) { try { sse.close(); } catch (_) {} }
-    sse = new EventSource("/api/events");
-    sse.onopen = () => {
-      healthConn.textContent = "Intercom SSE LIVE";
-      healthConn.className = "conn-dot conn-live";
-    };
-    sse.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === "snapshot") applySnapshot(msg.data);
-        else if (msg.type === "employee") {
-          office3d.updateEmployee(msg.data);
-          if (msg.data.status === "working") {
-            office3d.setJobActive(true);
-            onAirSign.classList.add("is-on-air");
-            activeWorkerHint.textContent = `${msg.data.name} (${Math.round(msg.data.progress)}%): ${msg.data.message}`;
-          }
-        } else if (msg.type === "log") appendLog(msg.data);
-        else if (msg.type === "job_finished") {
-          const rem = msg.data.queue_remaining || 0;
-          if (rem === 0) {
-            office3d.setJobActive(false);
-            onAirSign.classList.remove("is-on-air");
-          }
-          healthJob.textContent = rem > 0
-            ? `Done ${msg.data.episode_stem} (${rem} left in queue)`
-            : `Done: ${msg.data.episode_stem} (${msg.data.passed ? "QA PASS" : "check log"})`;
-          loadExports(msg.data.episode_stem, true);
-        }
-      } catch (_) {}
-    };
-    sse.onerror = () => {
-      healthConn.textContent = "Intercom reconnecting...";
-      healthConn.className = "conn-dot conn-err";
-    };
-  }
-
-  // Storyboard-Only Actions
-  btnPreviewCompile.addEventListener("click", async () => {
-    const payload = getStoryboardPayload();
-    if (!payload.storyboard_text) { setFeedback("Enter storyboard beats first.", true); return; }
-    const res = await fetch("/api/storyboard/compile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) { setFeedback(`Compile error: ${JSON.stringify(data.detail)}`, true); return; }
-    episodeEditor.value = JSON.stringify(data.script, null, 2);
-    advancedDrawer.open = true;
-    const pf = data.preflight;
-    if (pf.passed) setFeedback(`Gate 1 PASS — Compiled '${data.stem}' (${data.script.scenes.length} scenes, ${pf.total_words}w, ~${pf.estimated_duration_sec}s).`);
-    else setFeedback(`Gate 1 FAIL: ${pf.errors.join(" | ")}`, true);
-  });
-
-  btnSubmitSb.addEventListener("click", async () => {
-    const payload = getStoryboardPayload();
-    if (!payload.storyboard_text) { setFeedback("Enter storyboard beats first.", true); return; }
-    office3d.triggerStoryboardDrop();
-    const res = await fetch("/api/storyboard/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) { setFeedback(`Storyboard rejected: ${JSON.stringify(data.detail)}`, true); return; }
-    episodeEditor.value = JSON.stringify(data.script, null, 2);
-    setFeedback(`Dropped '${data.stem}' into the 3D Cage Office — watch them work!`);
-    await loadEpisodes(data.stem);
-  });
-
-  // Advanced / Export Controls
-  episodeSelect.addEventListener("change", () => loadEpisodeJson(episodeSelect.value));
   exportSelect.addEventListener("change", () => renderExportDetails(exportsCache.find((x) => x.episode_stem === exportSelect.value), false));
   btnToggleSheet.addEventListener("click", () => {
     showSheet = !showSheet;
-    btnToggleSheet.textContent = showSheet ? "Video Player" : "Contact Sheet";
+    btnToggleSheet.textContent = showSheet ? "Video" : "Contact Sheet";
     renderExportDetails(exportsCache.find((x) => x.episode_stem === exportSelect.value), false);
   });
-  btnSeed.addEventListener("click", async () => {
-    const data = await (await fetch("/api/seed", { method: "POST" })).json();
-    setFeedback(`Folklore assets refreshed (${data.seeded} created).`);
-  });
-  btnPreflight.addEventListener("click", async () => {
-    let parsed;
-    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
-    const res = await fetch("/api/preflight", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
-    const data = await res.json();
-    if (!res.ok) { setFeedback(`Schema error: ${JSON.stringify(data.detail)}`, true); return; }
-    setFeedback(data.passed ? `Gate 1 PASS — ${data.total_words} words.` : `Gate 1 FAIL: ${data.errors.join(" | ")}`, !data.passed);
-  });
-  btnSave.addEventListener("click", async () => {
-    let parsed;
-    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
-    const res = await fetch("/api/episodes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
-    const data = await res.json();
-    if (!res.ok) { setFeedback(`Validation error: ${JSON.stringify(data.detail)}`, true); return; }
-    setFeedback(`Saved ./episodes/${data.stem}.json`);
-    await loadEpisodes(data.stem);
-  });
-  btnRender.addEventListener("click", async () => {
-    const stem = episodeSelect.value;
-    if (!stem) return;
-    const res = await fetch(`/api/render/${encodeURIComponent(stem)}`, { method: "POST" });
-    const data = await res.json();
-    setFeedback(res.ok ? `Dispatched '${stem}' to Cage Office!` : (data.detail || "Rejected"), !res.ok);
-  });
-  btnBatch.addEventListener("click", async () => {
-    const res = await fetch("/api/render-batch", { method: "POST" });
-    const data = await res.json();
-    setFeedback(res.ok ? `Queued batch (${data.queued.length} episode(s)).` : (data.detail || "Rejected"), !res.ok);
-  });
-  btnClearLog.addEventListener("click", () => { studioLog.innerHTML = ""; });
 
+  // ------------------------------------------------------------------
+  // Drive tab
+  // ------------------------------------------------------------------
   function toggleGdModeFields() {
     const isFolder = gdMode.value === "folder";
     gdFolderFields.style.display = isFolder ? "flex" : "none";
@@ -444,12 +473,12 @@ import { initCageOffice3D } from "/static/office3d.js";
     const res = await fetch("/api/gdrive/connect", { method: "POST" });
     const d = await res.json();
     if (!res.ok) { setGdFeedback(d.detail || "Could not launch OAuth.", true); return; }
-    setGdFeedback("Browser opened for Google sign-in — refresh status once approved.");
+    setGdFeedback("Browser opened for Google sign-in.");
     setTimeout(loadGDriveStatus, 6000);
   });
   btnGdSyncNow.addEventListener("click", async () => {
     const stem = exportSelect.value;
-    if (!stem) { setGdFeedback("Select an exported episode first.", true); return; }
+    if (!stem) { setGdFeedback("Select an export in the VAULT tab first.", true); return; }
     btnGdSyncNow.disabled = true;
     setGdFeedback(`Syncing '${stem}' to Google Drive...`);
     try {
@@ -461,7 +490,77 @@ import { initCageOffice3D } from "/static/office3d.js";
       btnGdSyncNow.disabled = false;
     }
   });
+  btnBatch.addEventListener("click", async () => {
+    const res = await fetch("/api/render-batch", { method: "POST" });
+    const data = await res.json();
+    setGdFeedback(res.ok ? `Queued batch (${data.queued.length} episode(s)).` : (data.detail || "Rejected"), !res.ok);
+  });
 
+  // ------------------------------------------------------------------
+  // Log tab & health
+  // ------------------------------------------------------------------
+  btnClearLog.addEventListener("click", () => { studioLog.innerHTML = ""; });
+
+  async function loadHealth() {
+    try {
+      const h = await (await fetch("/api/health")).json();
+      healthTts.textContent = `Sound Booth: ${h.tts_backend}`;
+      healthFfmpeg.textContent = `FFmpeg: ${h.ffmpeg.found ? "OK" : "MISSING"}`;
+      healthFfprobe.textContent = `FFprobe: ${h.ffprobe.found ? "OK" : "MISSING"}`;
+    } catch (_) {
+      healthTts.textContent = "Health check error";
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Live SSE intercom
+  // ------------------------------------------------------------------
+  function connectSSE() {
+    if (sse) { try { sse.close(); } catch (_) {} }
+    sse = new EventSource("/api/events");
+    sse.onopen = () => {
+      healthConn.textContent = "Link OK";
+      healthConn.className = "conn-dot conn-live";
+    };
+    sse.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "snapshot") {
+          applySnapshot(msg.data);
+        } else if (msg.type === "employee") {
+          lab.updateEmployee(msg.data);
+          updateRoster(msg.data);
+          if (msg.data.status === "working") {
+            setOnAir(true, msg.data.episode_stem || "");
+            healthJob.textContent = `ON AIR: ${msg.data.episode_stem || "render"}`;
+          }
+        } else if (msg.type === "log") {
+          appendLog(msg.data);
+        } else if (msg.type === "job_finished") {
+          const rem = msg.data.queue_remaining || 0;
+          if (rem === 0) setOnAir(false);
+          healthJob.textContent = rem > 0
+            ? `Done ${msg.data.episode_stem} (${rem} left)`
+            : `Done: ${msg.data.episode_stem} (${msg.data.passed ? "QA PASS" : "check log"})`;
+          if (activeTab !== "vault") vaultDot.classList.add("is-on");
+          loadExports(msg.data.episode_stem, true);
+          if (msg.data.passed) {
+            lab.say("QA INSPECTOR", `${msg.data.episode_stem} passed QA and is saved in the VAULT. Nice work, team!`, "qa_inspector");
+          } else {
+            lab.say("QA INSPECTOR", `Something went wrong with ${msg.data.episode_stem}. Check the LOG tab.`, "qa_inspector");
+          }
+        }
+      } catch (_) {}
+    };
+    sse.onerror = () => {
+      healthConn.textContent = "Reconnecting...";
+      healthConn.className = "conn-dot conn-err";
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // Boot
+  // ------------------------------------------------------------------
   (async () => {
     tickClock();
     setInterval(tickClock, 1000);
