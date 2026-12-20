@@ -1,0 +1,595 @@
+{
+  "episode_id": "night_06_cigar_smoke_in_the_balete_branches",
+  "title": "Cigar Smoke in the Balete Branches",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 6,
+  "dawn_countdown_start": "02:30",
+  "continues_from_choice": "A",
+  "max_word_cap": 220,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "shot_01_establis",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "establishing_wide",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "wide establishing cinematic shot, deep atmospheric fog, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring juan, mood of: Since you chose A, you stayed off the main road and slipped into the balete trail after midnight.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Since you chose A, you stayed off the main road and slipped into the balete trail after midnight.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "balete",
+            "midnight"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.3,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_02_medium_a",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "medium_action",
+      "focus_mode": "deep",
+      "image_prompt": "tense medium shot, dramatic side rim lighting, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring juan, towering kapre shadow silhouette with glowing crimson eyes, mood of: The rain suddenly smelled like burning tobacco.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "dutch_tilt",
+        "intensity": 0.09,
+        "dutch_deg": 2.6
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "The rain suddenly smelled like burning tobacco.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_03_split",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "medium_action",
+      "focus_mode": "deep",
+      "image_prompt": "tense medium shot, dramatic side rim lighting, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring maria, juan, mood of: If you took Choice B, you ran straight for the chapel candles. Instead, you hid beneath wet aerial roots.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_right",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": true,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": true,
+        "layout": "side_by_side_recap",
+        "panel_a_background": "abandoned_chapel_corridor.png",
+        "panel_a_char_id": "maria",
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.9,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "none",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.9,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "If you took Choice B, you ran straight for the chapel candles. Instead, you hid beneath wet aerial roots.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "chapel"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "distant_bell_toll.wav",
+          "offset_sec": 0.18,
+          "gain_db": -6.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_04_whisper",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "closeup_emotion",
+      "focus_mode": "vignette_pulse",
+      "image_prompt": "tight dramatic close-up on terrified eyes and face, shallow depth of field, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring maria, mood of: Stop breathing... ash just fell onto my shoulder from directly above us.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": true,
+        "darkness_level": 0.44,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "whisper_tense",
+          "eye_target": "look_up_roof",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Stop breathing... ash just fell onto my shoulder from directly above us.",
+          "delivery": "whisper",
+          "is_narrator": false,
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "stop",
+            "breathing",
+            "ash"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 0.94,
+          "pause_after_sec": 0.22
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.2,
+          "gain_db": -7.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_05_reveal",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "ominous low-angle upward tilt reveal making creature tower into frame, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring kapre shadow, towering kapre shadow silhouette with glowing crimson eyes, mood of: Two burning amber eyes opened inside the canopy.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.19,
+        "dutch_deg": -3.5
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": 0.55
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "kapre_shadow",
+          "position": "center",
+          "scale": 1.18,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Two burning amber eyes opened inside the canopy.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "eyes"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.55,
+          "gain_db": -2.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_06_reveal",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "ominous low-angle upward tilt reveal making creature tower into frame, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring kapre shadow, towering kapre shadow silhouette with glowing crimson eyes, mood of: The kapre stepped down.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.19,
+        "dutch_deg": -3.5
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": 0.55
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "kapre_shadow",
+          "position": "center",
+          "scale": 1.18,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "The kapre stepped down.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "kapre"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.55,
+          "gain_db": -2.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_07_cliffhanger",
+      "background": "balete_forest_midnight.png",
+      "shot_type": "ab_cliffhanger",
+      "focus_mode": "deep",
+      "image_prompt": "split dramatic thriller composition facing imminent danger, colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, featuring empty ominous scene, mood of: Now decide: drop the flashlight, or sprint blindly into the fog.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": true,
+        "option_a_label": "[A] DROP THE FLASHLIGHT",
+        "option_b_label": "[B] SPRINT BLINDLY INTO THE FOG",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "drop",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "dramatic cyan rim-lit action frame, terrified survivor drop the flashlight in colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, tense horror atmosphere",
+        "panel_b_prompt": "dramatic amber rim-lit action frame, panicked survivor sprint blindly into the fog in colossal twisted Balete tree with hanging aerial roots, amber moon mist, and glowing fireflies in a jungle trail, dynamic motion blur, rain"
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Now decide: drop the flashlight, or sprint blindly into the fog.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "fog"
+          ],
+          "cyan_keywords": [
+            "drop"
+          ],
+          "amber_keywords": [
+            "sprint"
+          ],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.25,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    }
+  ]
+}
