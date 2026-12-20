@@ -753,7 +753,7 @@ def render_single_scene_silent_mp4(
             if scene.transition_in == "fade_black" and scene_index == 0 and f_idx < 8:
                 frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (f_idx + 1) / 8.0)
             elif scene.transition_in == "glitch_cut" and f_idx < 3:
-                arr_g = np.asarray(frame_rgb, dtype=np.uint8)
+                arr_g = np.array(frame_rgb, dtype=np.uint8, copy=True)
                 arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], 18 * (3 - f_idx), axis=1)
                 frame_rgb = Image.fromarray(arr_g)
             if is_last_scene and (n_frames - 1 - f_idx) < 5:
