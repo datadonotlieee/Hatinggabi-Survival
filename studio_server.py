@@ -31,16 +31,30 @@ from fastapi.staticfiles import StaticFiles
 
 from src import STUDIO_NAME, TARGET_FPS, TARGET_HEIGHT, TARGET_WIDTH, __version__
 from src.audio_engine import detect_tts_backend
+from src.ffmpeg_locator import ensure_ffmpeg_on_path
+from src.gdrive_sync import (
+    get_oauth_status,
+    load_gdrive_settings,
+    save_client_secret_json,
+    save_gdrive_settings,
+    start_oauth_browser_flow,
+    sync_export_to_gdrive,
+)
 from src.pipeline import EMPLOYEE_META, run_episode_pipeline
 from src.preflight_qa import run_preflight_qa
 from src.schema import (
     EmployeeEvent,
     EmployeeId,
     EpisodeScript,
+    GDriveSettings,
+    StoryboardSubmission,
     sanitize_episode_stem,
 )
 from src.seed_demo_assets import ensure_demo_assets
 from src.setup_models import ensure_kokoro_models
+from src.storyboard_compiler import STORYBOARD_TEMPLATES, compile_storyboard
+
+ensure_ffmpeg_on_path()
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 EPISODES_DIR = PROJECT_ROOT / "episodes"
@@ -401,6 +415,52 @@ async def api_preflight(script: EpisodeScript) -> dict[str, Any]:
     return report.model_dump()
 
 
+@app.get("/api/storyboard/templates")
+async def api_storyboard_templates() -> list[dict[str, Any]]:
+    return STORYBOARD_TEMPLATES
+
+
+@app.post("/api/storyboard/compile")
+async def api_storyboard_compile(sub: StoryboardSubmission) -> dict[str, Any]:
+    ensure_demo_assets(PROJECT_ROOT)
+    script = compile_storyboard(sub, PROJECT_ROOT)
+    preflight = run_preflight_qa(script, ASSETS_DIR)
+    return {
+        "stem": sanitize_episode_stem(script.episode_id),
+        "script": script.model_dump(),
+        "preflight": preflight.model_dump(),
+    }
+
+
+@app.post("/api/storyboard/submit")
+async def api_storyboard_submit(sub: StoryboardSubmission) -> dict[str, Any]:
+    ensure_demo_assets(PROJECT_ROOT)
+    script = compile_storyboard(sub, PROJECT_ROOT)
+    preflight = run_preflight_qa(script, ASSETS_DIR)
+    if not preflight.passed:
+        raise HTTPException(status_code=422, detail=preflight.errors)
+
+    safe_stem = sanitize_episode_stem(script.episode_id)
+    target = (EPISODES_DIR / f"{safe_stem}.json").resolve()
+    if not target.is_relative_to(EPISODES_DIR.resolve()):
+        raise HTTPException(status_code=400, detail="Invalid generated episode_id.")
+    target.write_text(json.dumps(script.model_dump(), indent=2), encoding="utf-8")
+
+    added = state.enqueue([safe_stem])
+    state.add_log(
+        "info",
+        "Director",
+        f"Compiled storyboard '{script.title}' ({len(script.scenes)} scenes, {preflight.total_words}w) -> Cage Office dispatched!",
+    )
+    state.executor.submit(_drain_queue_worker)
+    return {
+        "queued": added,
+        "stem": safe_stem,
+        "script": script.model_dump(),
+        "preflight": preflight.model_dump(),
+    }
+
+
 @app.post("/api/seed")
 async def api_seed_assets() -> dict[str, Any]:
     created = ensure_demo_assets(PROJECT_ROOT)
@@ -473,3 +533,72 @@ async def api_list_exports() -> list[dict[str, Any]]:
         )
     results.sort(key=lambda r: float(r["modified_ts"]), reverse=True)
     return results
+
+
+@app.get("/api/gdrive/status")
+async def api_gdrive_status() -> dict[str, Any]:
+    return {
+        "settings": load_gdrive_settings(PROJECT_ROOT).model_dump(),
+        "oauth": get_oauth_status(PROJECT_ROOT),
+    }
+
+
+@app.post("/api/gdrive/settings")
+async def api_gdrive_save_settings(settings: GDriveSettings) -> dict[str, Any]:
+    saved = save_gdrive_settings(PROJECT_ROOT, settings)
+    state.add_log("info", "Studio", f"Google Drive settings updated (enabled={saved.enabled}, mode={saved.mode}).")
+    return {"saved": True, "settings": saved.model_dump()}
+
+
+@app.post("/api/gdrive/client-secret")
+async def api_gdrive_client_secret(request: Request) -> dict[str, Any]:
+    body = await request.json()
+    raw = body.get("json_text", "") if isinstance(body, dict) else ""
+    try:
+        save_client_secret_json(PROJECT_ROOT, str(raw))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    state.add_log("info", "Studio", "Saved Google OAuth Desktop client_secret.json locally.")
+    return {"saved": True, "oauth": get_oauth_status(PROJECT_ROOT)}
+
+
+@app.post("/api/gdrive/connect")
+async def api_gdrive_connect() -> dict[str, Any]:
+    try:
+        res = start_oauth_browser_flow(PROJECT_ROOT)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    state.add_log("info", "Studio", "Opened browser for Google Drive OAuth sign-in.")
+    return res
+
+
+@app.post("/api/gdrive/sync/{stem}")
+async def api_gdrive_sync_export(stem: str) -> dict[str, Any]:
+    safe_stem = sanitize_episode_stem(stem)
+    folder = (EXPORTS_DIR / safe_stem).resolve()
+    if not folder.is_relative_to(EXPORTS_DIR.resolve()) or not folder.is_dir():
+        raise HTTPException(status_code=404, detail=f"Export '{safe_stem}' not found.")
+    files = [
+        folder / f"{safe_stem}.mp4",
+        folder / "qa_report.json",
+        folder / "qa_contact_sheet.jpg",
+    ]
+    synced, url, msg = await asyncio.to_thread(
+        sync_export_to_gdrive,
+        PROJECT_ROOT,
+        safe_stem,
+        files,
+        True,
+        lambda m: state.add_log("info", "Drive Sync", m),
+    )
+    qa_path = folder / "qa_report.json"
+    if qa_path.is_file():
+        try:
+            qa_data = json.loads(qa_path.read_text(encoding="utf-8"))
+            qa_data["gdrive_synced"] = synced
+            qa_data["gdrive_url"] = url
+            qa_data["gdrive_status"] = msg
+            qa_path.write_text(json.dumps(qa_data, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+    return {"synced": synced, "url": url, "message": msg}

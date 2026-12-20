@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hatinggabi Studio v0.2 — Little Employees Horror Factory</title>
+  <title>Hatinggabi 3D Cage Office — Storyboard Auto-Generator</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -13,8 +13,8 @@
       <div class="brand-block">
         <div class="brand-logo" aria-hidden="true">HG</div>
         <div>
-          <h1>HATINGGABI STUDIO <span class="ver">v0.2</span></h1>
-          <p class="subtitle">100% Local &bull; Zero Rate Limits &bull; CPU-Only 2D Horror Shorts Factory</p>
+          <h1>HATINGGABI 3D CAGE OFFICE <span class="ver">v0.3 &bull; WEBGL</span></h1>
+          <p class="subtitle">Drop a storyboard &rarr; Watch the 5 caged employees walk, hand off reels &amp; render locally</p>
         </div>
       </div>
       <div class="constraint-pills">
@@ -22,182 +22,111 @@
         <span class="pill pill-kokoro">KOKORO INT8 UNLIMITED</span>
         <span class="pill pill-pipe">SCENE-CACHED O(1) RAM</span>
         <span class="pill pill-spec">1080&times;1920 @ 30FPS</span>
-        <span class="pill pill-local">LOCAL EXPORT ONLY</span>
+        <span class="pill pill-local">LOCAL VAULT ONLY</span>
       </div>
     </header>
 
-    <!-- HEALTH & QUEUE STRIP -->
+    <!-- INTERCOM STRIP -->
     <section class="health-strip">
-      <span id="health-conn" class="conn-dot conn-wait">Connecting SSE...</span>
-      <span id="health-tts">TTS: checking...</span>
+      <span id="health-conn" class="conn-dot conn-wait">Connecting intercom SSE...</span>
+      <span id="health-tts">Sound Booth: checking...</span>
       <span id="health-ffmpeg">FFmpeg: checking...</span>
       <span id="health-ffprobe">FFprobe: checking...</span>
-      <span id="health-job" class="job-badge">Idle &bull; Ready to Dispatch</span>
+      <span id="office-clock" class="clock-chip">--:--:--</span>
+      <span id="health-job" class="job-badge">Shift Idle &bull; Ready for Storyboard</span>
     </section>
 
-    <!-- LITTLE EMPLOYEES FACTORY FLOOR -->
-    <section class="factory-floor">
-      <div class="section-heading">
-        <h2>Little Employees &mdash; Two-Gate Horror Factory Floor</h2>
-        <span class="section-meta">Sequential 1-worker execution protects 8 GB RAM during overnight batches</span>
+    <!-- ================================================================ -->
+    <!-- REAL-TIME 3D WEBGL CAGE OFFICE VIEWPORT                          -->
+    <!-- ================================================================ -->
+    <section class="cage-viewport-panel" aria-label="Interactive 3D Cage Office">
+      <div class="viewport-hud-top">
+        <div class="on-air-pill" id="on-air-sign"><span class="on-air-dot"></span>ON AIR &bull; FLOOR 13</div>
+        <div class="cam-controls">
+          <button type="button" class="btn btn-cam is-active" data-cam="overview">Overview</button>
+          <button type="button" class="btn btn-cam" data-cam="follow">Follow Active</button>
+          <button type="button" class="btn btn-cam" data-cam="top">Top Blueprint</button>
+          <button type="button" class="btn btn-cam" data-cam="corridor">Corridor</button>
+          <button type="button" class="btn btn-cam" id="btn-drop-reel">Test Reel Drop</button>
+        </div>
       </div>
 
-      <div class="employees-grid" id="employees-grid">
-        <article class="emp-card" data-emp="director">
-          <div class="desk-lamp"></div>
-          <div class="emp-top">
-            <div class="emp-avatar" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#2d6cdf" />
-                <circle cx="32" cy="24" r="14" fill="#f3c6a5" />
-                <path d="M18 22 C20 8, 44 8, 46 22 Z" fill="#1e2436" />
-                <circle cx="27" cy="24" r="2.5" fill="#111827" />
-                <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <rect x="23" y="42" width="18" height="12" rx="2" fill="#f8fafc" />
-                <line x1="26" y1="46" x2="38" y2="46" stroke="#ef4444" stroke-width="2" />
-                <line x1="26" y1="50" x2="36" y2="50" stroke="#64748b" stroke-width="2" />
-              </svg>
-            </div>
-            <div>
-              <h3>Director</h3>
-              <p class="emp-role">Pre-Flight QA &amp; Law 13</p>
-            </div>
-            <span class="status-badge status-idle">IDLE</span>
-          </div>
-          <div class="speech-bubble">Standing by at desk.</div>
-          <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Gate 1 / Desk 1</span><span class="pct">0%</span></div>
-        </article>
+      <div id="office-3d-wrap" class="office-3d-wrap">
+        <div id="office-3d-canvas" class="office-3d-canvas"></div>
+        <div id="office-3d-overlays" class="office-3d-overlays"></div>
+      </div>
 
-        <article class="emp-card" data-emp="sound_booth">
-          <div class="desk-lamp"></div>
-          <div class="emp-top">
-            <div class="emp-avatar" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#7c3aed" />
-                <circle cx="32" cy="24" r="14" fill="#e9b997" />
-                <path d="M18 21 C18 8, 46 8, 46 21" stroke="#0f172a" stroke-width="5" fill="none" />
-                <rect x="14" y="20" width="7" height="11" rx="3" fill="#22d3ee" />
-                <rect x="43" y="20" width="7" height="11" rx="3" fill="#22d3ee" />
-                <circle cx="27" cy="24" r="2.5" fill="#111827" />
-                <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <rect x="27" y="42" width="10" height="11" rx="5" fill="#0f172a" />
-              </svg>
-            </div>
-            <div>
-              <h3>Sound Booth</h3>
-              <p class="emp-role">Kokoro INT8 + DSP</p>
-            </div>
-            <span class="status-badge status-idle">IDLE</span>
-          </div>
-          <div class="speech-bubble">Standing by at desk.</div>
-          <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Desk 2 / 5</span><span class="pct">0%</span></div>
-        </article>
-
-        <article class="emp-card" data-emp="animator">
-          <div class="desk-lamp"></div>
-          <div class="emp-top">
-            <div class="emp-avatar" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#d97706" />
-                <circle cx="32" cy="24" r="14" fill="#f2c49e" />
-                <path d="M16 19 C22 7, 42 7, 48 19 Z" fill="#92400e" />
-                <circle cx="27" cy="24" r="2.5" fill="#111827" />
-                <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <line x1="22" y1="52" x2="42" y2="41" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
-                <circle cx="43" cy="40" r="3.5" fill="#fef08a" />
-              </svg>
-            </div>
-            <div>
-              <h3>2D Animator</h3>
-              <p class="emp-role">Sub-Pixel Pipe &amp; HUD</p>
-            </div>
-            <span class="status-badge status-idle">IDLE</span>
-          </div>
-          <div class="speech-bubble">Standing by at desk.</div>
-          <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Desk 3 / 5</span><span class="pct">0%</span></div>
-        </article>
-
-        <article class="emp-card" data-emp="horror_mixer">
-          <div class="desk-lamp"></div>
-          <div class="emp-top">
-            <div class="emp-avatar" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#059669" />
-                <circle cx="32" cy="24" r="14" fill="#e6b692" />
-                <path d="M18 22 C19 9, 45 9, 46 22 Z" fill="#1f2937" />
-                <circle cx="27" cy="24" r="2.5" fill="#111827" />
-                <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <line x1="24" y1="43" x2="24" y2="53" stroke="#ecfdf5" stroke-width="3" />
-                <line x1="32" y1="41" x2="32" y2="53" stroke="#ecfdf5" stroke-width="3" />
-                <line x1="40" y1="45" x2="40" y2="53" stroke="#ecfdf5" stroke-width="3" />
-              </svg>
-            </div>
-            <div>
-              <h3>Horror Mixer</h3>
-              <p class="emp-role">Drone &amp; Silence Cuts</p>
-            </div>
-            <span class="status-badge status-idle">IDLE</span>
-          </div>
-          <div class="speech-bubble">Standing by at desk.</div>
-          <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Desk 4 / 5</span><span class="pct">0%</span></div>
-        </article>
-
-        <article class="emp-card" data-emp="qa_inspector">
-          <div class="desk-lamp"></div>
-          <div class="emp-top">
-            <div class="emp-avatar" aria-hidden="true">
-              <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#dc2626" />
-                <circle cx="32" cy="24" r="14" fill="#f0c19d" />
-                <path d="M17 18 C20 6, 44 6, 47 18 Z" fill="#0f172a" />
-                <circle cx="27" cy="24" r="5" fill="none" stroke="#fef08a" stroke-width="2" />
-                <circle cx="27" cy="24" r="2" fill="#111827" />
-                <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <path d="M26 48 L30 52 L39 43" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" />
-              </svg>
-            </div>
-            <div>
-              <h3>QA Inspector</h3>
-              <p class="emp-role">Gate 2 Single-Pass QA</p>
-            </div>
-            <span class="status-badge status-idle">IDLE</span>
-          </div>
-          <div class="speech-bubble">Standing by at desk.</div>
-          <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Gate 2 / Desk 5</span><span class="pct">0%</span></div>
-        </article>
+      <div class="viewport-hud-bottom">
+        <span>Drag: Orbit &bull; Right-Drag / Shift-Drag: Pan &bull; Scroll: Zoom &bull; Click any worker or cage to inspect</span>
+        <span id="active-worker-hint">Idle employees roam to coffee &amp; check neighboring cages</span>
       </div>
     </section>
 
-    <!-- MAIN WORKSPACE -->
+    <!-- WORKSPACE GRID: STORYBOARD SUBMISSION (PRIMARY) + SCREENING VAULT -->
     <main class="workspace-grid">
-      <!-- LEFT: EPISODE SCRIPT & DISPATCH -->
       <section class="panel editor-panel">
         <div class="panel-header">
-          <h2>Episode Script &amp; Unlimited Queue</h2>
-          <div class="editor-controls">
-            <select id="episode-select" aria-label="Select episode"></select>
-            <button id="btn-seed" class="btn btn-ghost" type="button">Seed Assets</button>
-          </div>
+          <h2>1. Submit Storyboard (Employees Generate Everything)</h2>
+          <button id="btn-seed" class="btn btn-ghost" type="button">Refresh Folklore Assets</button>
         </div>
-        <textarea id="episode-editor" spellcheck="false" aria-label="Episode JSON script"></textarea>
+
+        <div class="template-bar" id="template-bar"></div>
+
+        <div class="sb-meta-grid">
+          <label class="field">
+            <span>Episode Title</span>
+            <input id="sb-title" type="text" placeholder="e.g. Cigar Smoke in the Balete Branches" />
+          </label>
+          <label class="field field-sm">
+            <span>Night #</span>
+            <input id="sb-night" type="number" min="1" max="999" value="6" />
+          </label>
+          <label class="field field-sm">
+            <span>Law 13 Bridge</span>
+            <select id="sb-choice">
+              <option value="">Standalone</option>
+              <option value="A">Chose A</option>
+              <option value="B">Chose B</option>
+            </select>
+          </label>
+          <label class="field field-sm">
+            <span>Dawn Timer</span>
+            <input id="sb-dawn" type="text" value="02:30" pattern="\d{2}:\d{2}" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Storyboard Beats (Plain Text — supports optional tags like <code>[Whisper]</code>, <code>[Split Screen]</code>, <code>[Jumpscare]</code> &amp; <code>Juan:</code> / <code>Maria:</code>)</span>
+          <textarea id="storyboard-input" rows="7" placeholder="Beat 1: Juan: You slipped into the balete trail after midnight...&#10;&#10;Beat 2: [Whisper] Maria: Stop breathing... ash fell onto my shoulder.&#10;&#10;Beat 3: [Jumpscare] Juan: The kapre opened two burning eyes."></textarea>
+        </label>
+
         <div class="editor-actions">
-          <button id="btn-preflight" class="btn btn-secondary" type="button">Run Pre-Flight QA</button>
-          <button id="btn-save" class="btn btn-secondary" type="button">Save JSON</button>
-          <button id="btn-render" class="btn btn-primary" type="button">Render Episode (1080&times;1920)</button>
-          <button id="btn-batch" class="btn btn-danger" type="button">Render All Batch</button>
+          <button id="btn-preview-compile" class="btn btn-secondary" type="button">Preview Auto-Script (Gate 1)</button>
+          <button id="btn-submit-storyboard" class="btn btn-primary" type="button">Submit Storyboard &amp; Generate Video</button>
+          <button id="btn-batch" class="btn btn-danger" type="button">Batch Render All</button>
         </div>
         <p id="editor-feedback" class="feedback-line"></p>
+
+        <!-- Collapsible Advanced JSON Inspector -->
+        <details class="advanced-drawer" id="advanced-drawer">
+          <summary>Advanced: Inspect / Edit Compiled <code>episode.json</code></summary>
+          <div class="advanced-inner">
+            <div class="panel-header">
+              <select id="episode-select" aria-label="Select saved episode"></select>
+              <div class="editor-controls">
+                <button id="btn-preflight" class="btn btn-ghost" type="button">Pre-Flight QA</button>
+                <button id="btn-save" class="btn btn-ghost" type="button">Save JSON</button>
+                <button id="btn-render" class="btn btn-secondary" type="button">Re-Render JSON</button>
+              </div>
+            </div>
+            <textarea id="episode-editor" spellcheck="false" aria-label="Compiled Episode JSON"></textarea>
+          </div>
+        </details>
       </section>
 
-      <!-- RIGHT: 9:16 PREVIEW + CONTACT SHEET + TWO-GATE QA -->
       <section class="panel preview-panel">
         <div class="panel-header">
-          <h2>Local Export Vault &amp; 9:16 Preview</h2>
+          <h2>2. Screening Vault (9:16 Local Export)</h2>
           <div class="editor-controls">
             <select id="export-select" aria-label="Select exported episode"></select>
             <button id="btn-toggle-sheet" class="btn btn-ghost" type="button">Contact Sheet</button>
@@ -224,23 +153,58 @@
               <div><dt>Cache Reuse</dt><dd>&mdash;</dd></div>
               <div><dt>TTS Backend</dt><dd>&mdash;</dd></div>
               <div><dt>Size / Time</dt><dd>&mdash;</dd></div>
+              <div><dt>Google Drive</dt><dd>&mdash;</dd></div>
             </dl>
             <ul id="qa-checks" class="qa-checks"></ul>
           </div>
         </div>
+
+        <!-- OPTIONAL GOOGLE DRIVE AUTO-SAVE DRAWER -->
+        <details class="advanced-drawer" id="gdrive-drawer">
+          <summary>Google Drive Auto-Save &amp; Backup <span id="gd-status-pill" class="gd-pill">OFF</span></summary>
+          <div class="advanced-inner">
+            <div class="gd-row">
+              <label class="gd-check">
+                <input type="checkbox" id="gd-enabled" />
+                <span>Auto-save finished renders to Google Drive</span>
+              </label>
+              <select id="gd-mode" aria-label="Google Drive sync mode">
+                <option value="oauth_api">Direct Google Drive API (OAuth)</option>
+                <option value="folder">Google Drive Desktop Folder</option>
+              </select>
+            </div>
+            <div id="gd-folder-fields" class="gd-fields" style="display:none;">
+              <input id="gd-local-folder" type="text" placeholder="e.g. G:\My Drive\Hatinggabi-Studio" />
+            </div>
+            <div id="gd-oauth-fields" class="gd-fields">
+              <input id="gd-folder-id" type="text" placeholder="Optional Drive Folder ID (blank = auto Hatinggabi-Studio-Exports)" />
+              <textarea id="gd-secret-json" rows="3" placeholder="Paste Google Cloud Desktop OAuth client_secret.json (only needed once)"></textarea>
+              <div class="editor-controls">
+                <button id="btn-gd-save-secret" class="btn btn-ghost" type="button">Save OAuth JSON</button>
+                <button id="btn-gd-connect" class="btn btn-secondary" type="button">Connect Google Account</button>
+                <span id="gd-oauth-badge" class="gd-pill">Not connected</span>
+              </div>
+            </div>
+            <div class="editor-actions">
+              <button id="btn-gd-save-settings" class="btn btn-secondary" type="button">Save Drive Settings</button>
+              <button id="btn-gd-sync-now" class="btn btn-primary" type="button">Sync Selected Export Now</button>
+            </div>
+            <p id="gd-feedback" class="feedback-line"></p>
+          </div>
+        </details>
       </section>
     </main>
 
-    <!-- TERMINAL LOG -->
+    <!-- INTERCOM LOG -->
     <section class="panel log-panel">
       <div class="panel-header">
-        <h2>Studio Floor Console</h2>
+        <h2>Cage Office Intercom Log</h2>
         <button id="btn-clear-log" class="btn btn-ghost" type="button">Clear View</button>
       </div>
       <div id="studio-log" class="studio-log" role="log" aria-live="polite"></div>
     </section>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script type="module" src="/static/app.js"></script>
 </body>
 </html>

@@ -23,15 +23,17 @@ Every module, script, and dashboard control in this repository **MUST** obey the
      - Optional `edge-tts` (`tts_engine: "edge"`) is strictly opt-in and never required.
    - ONNX voice sessions are explicitly freed (`gc.collect()`) before the 2D frame renderer starts.
 
-3. **Local Export ONLY (No Auto-Upload)**
-   - **Never** implement YouTube, TikTok, Instagram Reels, or cloud auto-uploaders, OAuth upload tokens, or external publishing hooks.
-   - Save final rendered MP4 videos, `qa_report.json`, and `qa_contact_sheet.jpg` strictly inside:
+3. **Local-First Export + Optional Private Google Drive Backup (No Social Auto-Upload)**
+   - **Never** implement YouTube, TikTok, or Instagram Reels social auto-uploaders.
+   - Always save final rendered MP4 videos, `qa_report.json`, and `qa_contact_sheet.jpg` strictly inside:
      ```text
      ./exports/<episode_stem>/<episode_stem>.mp4
      ./exports/<episode_stem>/qa_report.json
      ./exports/<episode_stem>/qa_contact_sheet.jpg
      ```
+   - Optional user-enabled **Google Drive post-render backup** (`src/gdrive_sync.py`) supports both locally mounted **Google Drive for Desktop** folders and direct **Google Drive API v3 OAuth** (`drive.file` scope, 4 MB resumable streaming uploads).
    - `episode_id` and `episode_stem` are strictly validated (`^[a-zA-Z0-9_-]+$`) and path-confinement checked via `Path.resolve().is_relative_to(...)`.
+   - `src/ffmpeg_locator.py` automatically discovers WinGet/Registry `ffmpeg` and `ffprobe` binaries even when an older terminal session has a stale `PATH`.
 
 ---
 

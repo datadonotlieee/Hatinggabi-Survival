@@ -248,6 +248,9 @@ class QAReport(BaseModel):
     safe_zone_clean: bool = True
     cached_scenes_reused: int = 0
     total_scenes: int = 0
+    gdrive_synced: bool = False
+    gdrive_url: str = ""
+    gdrive_status: str = ""
     tts_backend_used: str
     alignment_backend_used: str = ""
     render_time_sec: float
@@ -268,3 +271,24 @@ class EmployeeEvent(BaseModel):
     message: str
     episode_stem: str | None = None
     timestamp: float = Field(default_factory=time.time)
+
+
+class StoryboardSubmission(BaseModel):
+    """Plain-text storyboard submitted directly by the user — zero JSON needed!"""
+
+    title: str = Field(default="", max_length=120)
+    episode_id: str | None = Field(default=None, max_length=80)
+    night_number: int = Field(default=6, ge=1, le=999)
+    continues_from_choice: Literal["A", "B"] | None = None
+    dawn_countdown_start: str = Field(default="02:30", pattern=r"^\d{2}:\d{2}$")
+    tts_engine: Literal["auto", "kokoro", "edge", "sine-mock"] = "auto"
+    storyboard_text: str = Field(..., min_length=8, max_length=8000)
+
+
+class GDriveSettings(BaseModel):
+    """Optional post-render Google Drive backup settings (no social auto-upload)."""
+
+    enabled: bool = False
+    mode: Literal["folder", "oauth_api"] = "oauth_api"
+    local_sync_folder: str = ""
+    drive_folder_id: str = ""

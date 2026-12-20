@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from src.ffmpeg_locator import ensure_ffmpeg_on_path
 from src.schema import EpisodeScript, PreFlightReport, parse_mmss
 
 
@@ -66,6 +67,15 @@ def run_preflight_qa(script: EpisodeScript, assets_dir: Path) -> PreFlightReport
     chars_dir = (assets_dir / "chars").resolve()
     sfx_dir = (assets_dir / "sfx").resolve()
     assets_root = assets_dir.resolve()
+
+    # 0. Verify FFmpeg & FFprobe are ready (fails in <10ms before spending TTS CPU!)
+    ff_bin, fp_bin = ensure_ffmpeg_on_path()
+    ffmpeg_ok = bool(ff_bin and fp_bin)
+    if not ffmpeg_ok:
+        errors.append(
+            "ffmpeg/ffprobe not found on system PATH or WinGet packages. "
+            "Install Gyan.FFmpeg (`winget install --id Gyan.FFmpeg`)."
+        )
 
     # 1. Word cap & speaking rate audit
     total_words = 0
@@ -204,6 +214,7 @@ def run_preflight_qa(script: EpisodeScript, assets_dir: Path) -> PreFlightReport
                     errors.append(f"Character alpha check failed: {reason}")
 
     checks = {
+        "ffmpeg_ready": ffmpeg_ok,
         "word_cap_within_limit": word_cap_ok,
         "law_13_choice_bridge": law13_ok,
         "monotonic_dawn_timers": timers_ok,

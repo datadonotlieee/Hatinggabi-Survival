@@ -21,6 +21,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src.ffmpeg_locator import ensure_ffmpeg_on_path
+
+ensure_ffmpeg_on_path()
+
 REQUIRED_PACKAGES: list[tuple[str, str]] = [
     ("pydantic", "pydantic"),
     ("PIL", "pillow"),

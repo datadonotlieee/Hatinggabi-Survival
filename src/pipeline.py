@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from src.audio_engine import build_episode_audio_plan
+from src.gdrive_sync import load_gdrive_settings, sync_export_to_gdrive
 from src.mixer_qa import (
     concat_scenes_to_final_mp4,
     mix_single_scene_audio,
@@ -332,6 +333,24 @@ def run_episode_pipeline(
             render_time_sec=elapsed,
         )
         verdict = "PASSED" if report.passed else "FAILED"
+
+        # Optional post-render Google Drive backup (local export is already safe!)
+        if load_gdrive_settings(root).enabled:
+            _emit(on_event, "qa_inspector", "working", 92.0, "Backing up MP4 & QA report to Google Drive...", episode_stem)
+            sync_files = [final_mp4, qa_json_path]
+            if contact_sheet_path.is_file():
+                sync_files.append(contact_sheet_path)
+            synced, gd_url, gd_msg = sync_export_to_gdrive(
+                project_root=root,
+                episode_stem=episode_stem,
+                files=sync_files,
+                on_log=lambda m: _emit(on_event, "qa_inspector", "working", 96.0, m, episode_stem),
+            )
+            report.gdrive_synced = synced
+            report.gdrive_url = gd_url
+            report.gdrive_status = gd_msg
+            qa_json_path.write_text(json.dumps(report.model_dump(), indent=2), encoding="utf-8")
+
         _emit(
             on_event,
             "qa_inspector",

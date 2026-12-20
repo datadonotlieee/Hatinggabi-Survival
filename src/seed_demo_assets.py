@@ -220,6 +220,153 @@ def _generate_nipa_hut_bg(path: Path, force: bool = False) -> bool:
     return True
 
 
+def _generate_balete_forest_bg(path: Path, force: bool = False) -> bool:
+    """Twisted Balete tree with hanging aerial roots, amber mist & fireflies."""
+    if path.exists() and not force:
+        return False
+    w, h = 1080, 1920
+    img = _vertical_gradient(w, h, (6, 12, 16), (18, 22, 20)).convert("RGBA")
+    draw = ImageDraw.Draw(img, "RGBA")
+    rng = np.random.default_rng(606)
+
+    # Eerie crimson-amber moon behind branches
+    moon = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(moon)
+    md.ellipse((280, 260, 800, 780), fill=(215, 84, 58, 52))
+    md.ellipse((410, 380, 670, 640), fill=(248, 188, 120, 105))
+    img = Image.alpha_composite(img, moon.filter(ImageFilter.GaussianBlur(radius=34)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    draw.ellipse((460, 430, 620, 590), fill=(252, 212, 164, 210))
+
+    # Distant forest trunks
+    for tx in range(30, w, 130):
+        tw = int(rng.integers(32, 68))
+        draw.rectangle((tx, 460, tx + tw, 1540), fill=(10, 16, 16, 220))
+
+    # Giant central Balete canopy & gnarled trunk
+    draw.polygon([(400, 1540), (430, 800), (260, 460), (820, 440), (650, 800), (700, 1540)], fill=(12, 10, 12, 255))
+    draw.ellipse((40, 200, 1040, 680), fill=(8, 14, 14, 250))
+    draw.ellipse((-40, 80, 620, 520), fill=(6, 12, 12, 255))
+    draw.ellipse((460, 60, 1140, 540), fill=(6, 12, 12, 255))
+
+    # Hanging aerial roots
+    for rx in range(95, 985, 42):
+        rlen = int(rng.integers(420, 980))
+        sway = int(rng.integers(-30, 30))
+        draw.line((rx, 500, rx + sway, 500 + rlen), fill=(18, 14, 14, 235), width=int(rng.integers(4, 11)))
+
+    # Glowing fireflies & ember dust
+    ff = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    fd = ImageDraw.Draw(ff)
+    for _ in range(42):
+        fx = int(rng.integers(80, w - 80))
+        fy = int(rng.integers(580, 1560))
+        fd.ellipse((fx - 8, fy - 8, fx + 8, fy + 8), fill=(255, 208, 92, 175))
+    img = Image.alpha_composite(img, ff.filter(ImageFilter.GaussianBlur(radius=4)))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Muddy jungle path
+    draw.polygon([(0, 1500), (w, 1500), (w, h), (0, h)], fill=(12, 11, 10, 255))
+    draw.polygon([(460, 1500), (620, 1500), (790, h), (290, h)], fill=(26, 20, 16, 255))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.convert("RGB").save(path, "PNG", optimize=True)
+    return True
+
+
+def _generate_highway_fog_bg(path: Path, force: bool = False) -> bool:
+    """Wet provincial highway at 3 AM with lonely waiting shed & sodium lamp."""
+    if path.exists() and not force:
+        return False
+    w, h = 1080, 1920
+    img = _vertical_gradient(w, h, (8, 12, 24), (24, 30, 44)).convert("RGBA")
+    draw = ImageDraw.Draw(img, "RGBA")
+    rng = np.random.default_rng(707)
+
+    # Distant mountain ridge
+    pts = [(0, 1060), (200, 920), (420, 990), (660, 880), (900, 960), (w, 900), (w, 1160), (0, 1160)]
+    draw.polygon(pts, fill=(11, 15, 26, 255))
+
+    # Lonely waiting shed on right side
+    draw.polygon([(620, 940), (980, 920), (1000, 960), (600, 980)], fill=(38, 44, 58, 255))
+    draw.rectangle((640, 968, 960, 1290), fill=(18, 22, 32, 255), outline=(44, 52, 68, 255), width=4)
+    draw.rectangle((660, 1160, 940, 1190), fill=(68, 52, 38, 255))
+
+    # Flickering amber sodium streetlight on left
+    draw.rectangle((210, 480, 232, 1340), fill=(26, 30, 38, 255))
+    draw.rectangle((210, 480, 355, 498), fill=(26, 30, 38, 255))
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.polygon([(310, 510), (390, 510), (740, 1520), (40, 1520)], fill=(255, 178, 72, 68))
+    gd.ellipse((260, 445, 440, 570), fill=(255, 210, 128, 190))
+    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(radius=32)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    draw.ellipse((326, 492, 378, 522), fill=(255, 236, 178, 255))
+
+    # Wet asphalt perspective road
+    draw.rectangle((0, 1280, w, h), fill=(13, 16, 24, 255))
+    draw.polygon([(470, 1280), (610, 1280), (960, h), (120, h)], fill=(20, 24, 34, 255))
+    for i in range(6):
+        y1 = 1310 + i * 105
+        y2 = y1 + 52
+        draw.polygon([(534 - i, y1), (546 + i, y1), (550 + i * 2, y2), (530 - i * 2, y2)], fill=(226, 184, 88, 190))
+
+    # Rain streaks
+    rain = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rain)
+    for _ in range(130):
+        rx = int(rng.integers(0, w))
+        ry = int(rng.integers(0, h))
+        rd.line((rx, ry, rx - 10, ry + int(rng.integers(28, 72))), fill=(210, 224, 248, 34), width=2)
+    img = Image.alpha_composite(img, rain)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.convert("RGB").save(path, "PNG", optimize=True)
+    return True
+
+
+def _generate_abandoned_chapel_bg(path: Path, force: bool = False) -> bool:
+    """Dark abandoned chapel corridor with arched moonbeam & candle altar."""
+    if path.exists() and not force:
+        return False
+    w, h = 1080, 1920
+    img = _vertical_gradient(w, h, (10, 8, 16), (22, 16, 26)).convert("RGBA")
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Side stone corridor walls converging slightly
+    draw.polygon([(0, 0), (260, 420), (260, 1380), (0, h)], fill=(24, 20, 28, 255))
+    draw.polygon([(w, 0), (820, 420), (820, 1380), (w, h)], fill=(24, 20, 28, 255))
+
+    # Arched stained-glass window at end of corridor
+    draw.rounded_rectangle((410, 470, 670, 1080), radius=130, fill=(28, 42, 74, 255), outline=(14, 10, 16, 255), width=12)
+    draw.line((540, 470, 540, 1080), fill=(18, 14, 22, 255), width=10)
+    draw.line((410, 740, 670, 740), fill=(18, 14, 22, 255), width=10)
+
+    # Moonbeam & warm candle altar glow
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.polygon([(420, 620), (660, 620), (840, 1650), (240, 1650)], fill=(150, 185, 245, 58))
+    for cx in (460, 540, 620):
+        gd.ellipse((cx - 56, 1060, cx + 56, 1180), fill=(255, 168, 62, 110))
+    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(radius=28)))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Wooden altar & candles
+    draw.rectangle((400, 1180, 680, 1360), fill=(48, 30, 22, 255), outline=(18, 12, 10, 255), width=6)
+    for cx in (460, 540, 620):
+        draw.rectangle((cx - 8, 1126, cx + 8, 1180), fill=(238, 228, 206, 255))
+        draw.ellipse((cx - 7, 1104, cx + 7, 1128), fill=(255, 214, 96, 255))
+
+    # Stone tile floor
+    draw.polygon([(260, 1380), (820, 1380), (w, h), (0, h)], fill=(16, 13, 18, 255))
+    for fy in range(1420, h, 85):
+        draw.line((0, fy, w, fy), fill=(8, 6, 10, 210), width=4)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img.convert("RGB").save(path, "PNG", optimize=True)
+    return True
+
+
 def _draw_character_sprite(
     char_id: str,
     expression: str,
@@ -263,6 +410,64 @@ def _draw_character_sprite(
             draw.rounded_rectangle((256, 244, 304, 268), radius=8, fill=(68, 8, 16, 255))
         else:
             draw.arc((254, 236, 306, 272), start=190, end=350, fill=(220, 60, 72, 220), width=5)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        img.save(out_path, "PNG", optimize=True)
+        return True
+
+    if char_id == "kapre_shadow":
+        # Towering tree-giant silhouette with glowing amber eyes & cigar ember
+        draw.rounded_rectangle((70, 210, 490, 835), radius=120, fill=(14, 11, 10, 250))
+        draw.ellipse((150, 56, 410, 326), fill=(16, 12, 11, 255))
+        # Wild mossy shoulder ridge
+        draw.ellipse((36, 200, 220, 390), fill=(18, 24, 18, 245))
+        draw.ellipse((340, 200, 524, 390), fill=(18, 24, 18, 245))
+        if state != "blink":
+            eg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ed = ImageDraw.Draw(eg)
+            ed.ellipse((212, 156, 264, 202), fill=(255, 162, 42, 190))
+            ed.ellipse((296, 156, 348, 202), fill=(255, 162, 42, 190))
+            img = Image.alpha_composite(img, eg.filter(ImageFilter.GaussianBlur(radius=10)))
+            draw = ImageDraw.Draw(img, "RGBA")
+            draw.ellipse((226, 168, 250, 188), fill=(255, 224, 102, 255))
+            draw.ellipse((310, 168, 334, 188), fill=(255, 224, 102, 255))
+        # Glowing oversized cigar + ember smoke
+        draw.rectangle((290, 240, 430, 266), fill=(68, 42, 26, 255))
+        cg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(cg).ellipse((410, 228, 466, 282), fill=(255, 72, 28, 210))
+        img = Image.alpha_composite(img, cg.filter(ImageFilter.GaussianBlur(radius=10)))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.ellipse((426, 242, 446, 264), fill=(255, 196, 110, 255))
+        if state == "mouth_open":
+            draw.rounded_rectangle((242, 232, 318, 282), radius=12, fill=(58, 12, 12, 255))
+        elif state == "mouth_half":
+            draw.rounded_rectangle((246, 238, 314, 264), radius=10, fill=(58, 12, 12, 255))
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        img.save(out_path, "PNG", optimize=True)
+        return True
+
+    if char_id == "white_lady":
+        # Pale veiled Kaperosa apparition in tattered white gown
+        gown_glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(gown_glow)
+        gd.polygon([(195, 290), (365, 290), (455, 836), (105, 836)], fill=(190, 224, 248, 85))
+        img = Image.alpha_composite(img, gown_glow.filter(ImageFilter.GaussianBlur(radius=22)))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.polygon([(205, 310), (355, 310), (430, 838), (370, 800), (310, 838), (255, 798), (195, 838), (130, 810)], fill=(214, 228, 240, 238))
+        # Long dark veil / hair draping shoulders
+        draw.rounded_rectangle((156, 86, 404, 470), radius=120, fill=(18, 20, 28, 250))
+        draw.ellipse((194, 134, 366, 336), fill=(214, 222, 230, 255))
+        # Hollow dark eye sockets with pale cyan pinpoint
+        if state != "blink":
+            draw.ellipse((220, 206, 268, 246), fill=(12, 16, 24, 255))
+            draw.ellipse((292, 206, 340, 246), fill=(12, 16, 24, 255))
+            draw.ellipse((238, 220, 250, 232), fill=(150, 242, 255, 240))
+            draw.ellipse((310, 220, 322, 232), fill=(150, 242, 255, 240))
+        if state == "mouth_open":
+            draw.ellipse((254, 266, 306, 318), fill=(16, 18, 24, 255))
+        elif state == "mouth_half":
+            draw.ellipse((258, 272, 302, 302), fill=(16, 18, 24, 255))
+        else:
+            draw.line((258, 286, 302, 286), fill=(36, 40, 48, 220), width=5)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         img.save(out_path, "PNG", optimize=True)
         return True
@@ -699,20 +904,23 @@ def ensure_demo_assets(root_dir: Path | None = None, force: bool = False) -> dic
         ("sari_sari_midnight.png", _generate_sari_sari_bg),
         ("bunker_radio_room.png", _generate_bunker_bg),
         ("nipa_hut_tin_roof.png", _generate_nipa_hut_bg),
+        ("balete_forest_midnight.png", _generate_balete_forest_bg),
+        ("provincial_highway_fog.png", _generate_highway_fog_bg),
+        ("abandoned_chapel_corridor.png", _generate_abandoned_chapel_bg),
     ):
         target = bg_dir / name
         if fn(target, force=force):
             created["bg"].append(str(target.relative_to(base)))
 
-    for char_id in ("juan", "maria", "manananggal_shadow"):
-        exprs = ("alert",) if char_id == "manananggal_shadow" else ("neutral", "scared", "alert")
+    for char_id in ("juan", "maria", "manananggal_shadow", "kapre_shadow", "white_lady"):
+        exprs = ("alert",) if char_id in ("manananggal_shadow", "kapre_shadow", "white_lady") else ("neutral", "scared", "alert")
         for expr in exprs:
             for state in ("mouth_closed", "mouth_half", "mouth_open", "blink"):
                 target = char_dir / f"{char_id}_{expr}_{state}.png"
                 if _draw_character_sprite(char_id, expr, state, target, force=force):
                     created["chars"].append(str(target.relative_to(base)))
         fallback = char_dir / f"{char_id}.png"
-        src_expr = "alert" if char_id == "manananggal_shadow" else "neutral"
+        src_expr = "alert" if char_id in ("manananggal_shadow", "kapre_shadow", "white_lady") else "neutral"
         if force or not fallback.exists():
             shutil.copy2(char_dir / f"{char_id}_{src_expr}_mouth_closed.png", fallback)
             created["chars"].append(str(fallback.relative_to(base)))

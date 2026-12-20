@@ -16,6 +16,11 @@ assets/voices/*.onnx
 assets/voices/*.onnx.json
 assets/voices/*.bin
 
+# Optional Google Drive OAuth secrets & local studio settings
+.gdrive_token.json
+gdrive_client_secret.json
+studio_settings.json
+
 # OS metadata
 .DS_Store
 Thumbs.db
