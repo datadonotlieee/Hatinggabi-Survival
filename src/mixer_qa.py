@@ -44,6 +44,7 @@ from src.schema import (
     VIDEO_HEIGHT,
     VIDEO_WIDTH,
     parse_mmss,
+    resolve_ending_choice,
 )
 
 MIX_SAMPLE_RATE = 24000
@@ -178,8 +179,9 @@ def mix_episode_master_audio(
     # 6. Ending A/B ticking percussion + 1.2s sub-bass sting tail
     vote_path = sfx_dir / "vote_ticking_sting.wav"
     if vote_path.is_file():
-        for sc, pl in zip(script.scenes, scene_plans):
-            if sc.ending_choice.enabled:
+        total_sc = len(script.scenes)
+        for s_idx, (sc, pl) in enumerate(zip(script.scenes, scene_plans)):
+            if resolve_ending_choice(sc, s_idx == total_sc - 1).enabled:
                 vote_seg = AudioSegment.from_file(vote_path).set_frame_rate(MIX_SAMPLE_RATE).set_channels(1).set_sample_width(2).apply_gain(-13.5)
                 sc_end_ms = int(round((pl.start_sec + pl.duration_sec) * 1000.0))
                 pos_ms = max(0, sc_end_ms - len(vote_seg))

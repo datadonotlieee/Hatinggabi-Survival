@@ -44,6 +44,7 @@ from src.schema import (
     WordTiming,
     format_mmss,
     parse_mmss,
+    resolve_ending_choice,
 )
 
 OVERSCAN = 1.18
@@ -77,7 +78,7 @@ _STOPWORDS: set[str] = {
     "is", "are", "was", "were", "be", "been", "being", "that", "this", "these",
     "those", "it", "its", "you", "your", "our", "my", "we", "they", "their",
     "he", "she", "his", "her", "not", "no", "do", "did", "then", "than", "so",
-    "very", "just", "every", "same", "now", "went", "stood", "took", "stayed",
+    "very", "just", "every", "same", "now",
 }
 
 
@@ -299,44 +300,26 @@ def _compute_camera_params(
     return zoom, dx, dy, tilt_deg
 
 
-def _transform_plane(
+def _subpixel_box_resize(
     src: Image.Image,
     zoom: float,
     dx: float,
     dy: float,
-    tilt_deg: float,
     out_w: int = VIDEO_WIDTH,
     out_h: int = VIDEO_HEIGHT,
 ) -> Image.Image:
-    """Fast EXTENT transform when untiled; sub-pixel AFFINE when tilted."""
+    """AVX2 SIMD sub-pixel zoom/pan via Image.resize(..., box=float_tuple) (~4x faster!)."""
     ow, oh = src.size
-    eff_zoom = max(1.02 if abs(tilt_deg) > 0.05 else 1.0, zoom)
+    eff_zoom = max(1.0, zoom)
     inv_scale = (ow / float(out_w)) / eff_zoom
-    # Keep crop strictly inside overscaled plane
     half_vw = out_w * 0.5 * inv_scale
     half_vh = out_h * 0.5 * inv_scale
     cx = max(half_vw, min(ow - half_vw, ow * 0.5 + dx))
     cy = max(half_vh, min(oh - half_vh, oh * 0.5 + dy))
-
-    if abs(tilt_deg) < 0.05:
-        x0 = cx - half_vw
-        y0 = cy - half_vh
-        x1 = cx + half_vw
-        y1 = cy + half_vh
-        return src.transform((out_w, out_h), Image.Transform.EXTENT, (x0, y0, x1, y1), resample=Image.Resampling.BILINEAR)
-
-    rad = math.radians(-tilt_deg)
-    ca = math.cos(rad) * inv_scale
-    sa = math.sin(rad) * inv_scale
-    out_cx = out_w * 0.5
-    out_cy = out_h * 0.5
-    c_off = cx - ca * out_cx - sa * out_cy
-    f_off = cy + sa * out_cx - ca * out_cy
-    return src.transform(
+    return src.resize(
         (out_w, out_h),
-        Image.Transform.AFFINE,
-        (ca, sa, c_off, -sa, ca, f_off),
-        resample=Image.Resampling.BILINEAR,
+        Image.Resampling.BILINEAR,
+        box=(cx - half_vw, cy - half_vh, cx + half_vw, cy + half_vh),
     )
 
 
@@ -802,6 +785,14 @@ def render_single_scene_silent_mp4(
     over_w = int(round(VIDEO_WIDTH * OVERSCAN))
     over_h = int(round(VIDEO_HEIGHT * OVERSCAN))
     far_rgb, mid_rgba, fg_rgba = load_or_build_parallax_planes(scene.background, bg_dir, over_w, over_h)
+    # Pre-rotate parallax planes ONCE per scene when Dutch tilt is set (avoids per-frame AFFINE!)
+    base_dutch = float(scene.camera.dutch_deg or 0.0)
+    if scene.camera.effect == "dutch_tilt" and abs(base_dutch) < 0.1:
+        base_dutch = 3.5
+    if abs(base_dutch) >= 0.1:
+        far_rgb = far_rgb.rotate(-base_dutch * 0.6, Image.Resampling.BILINEAR)
+        mid_rgba = mid_rgba.rotate(-base_dutch, Image.Resampling.BILINEAR)
+        fg_rgba = fg_rgba.rotate(-base_dutch * 1.1, Image.Resampling.BILINEAR)
 
     dawn_label_font = _load_font(22)
     dawn_digit_font = _load_font(38)
@@ -837,24 +828,60 @@ def render_single_scene_silent_mp4(
     recap_a_ev = next((ev for ev in scene.visual_events if ev.kind == "recap_badge_a"), None)
     recap_b_ev = next((ev for ev in scene.visual_events if ev.kind == "recap_badge_b"), None)
 
-    # Precompute Ending A/B switch timestamps
+    # Resolve explicit or auto-detected Ending A/B Choice split-screen
+    eff_ending = resolve_ending_choice(scene, is_last_scene)
+    decide_start_sec = 0.0
     b_switch_sec = 2.0
     speech_end_sec = plan.lines[-1].end_in_scene_sec if plan.lines else plan.duration_sec * 0.7
-    if scene.ending_choice.enabled and plan.lines:
-        ln0 = plan.lines[0]
-        trig_b = _clean_word_key(scene.ending_choice.option_b_trigger_word)
-        found_b = None
-        for wt in ln0.words:
-            if _clean_word_key(wt.word) == trig_b:
-                found_b = ln0.start_in_scene_sec + wt.start
+    if eff_ending.enabled and plan.lines:
+        ln0 = plan.lines[-1]
+        words0 = ln0.words
+        for wi, wt in enumerate(words0):
+            if _clean_word_key(wt.word) == "decide":
+                start_wi = wi - 1 if wi > 0 and _clean_word_key(words0[wi - 1].word) in ("now", "you") else wi
+                if start_wi > 0 and _clean_word_key(words0[start_wi - 1].word) == "now":
+                    start_wi -= 1
+                decide_start_sec = 0.0 if start_wi <= 3 else (ln0.start_in_scene_sec + words0[start_wi].start)
                 break
-        b_switch_sec = found_b if found_b is not None else (ln0.start_in_scene_sec + ln0.duration_sec * 0.52)
+        trig_b = _clean_word_key(eff_ending.option_b_trigger_word)
+        found_b = None
+        for wt in words0:
+            wt_start = ln0.start_in_scene_sec + wt.start
+            if wt_start >= decide_start_sec and _clean_word_key(wt.word) == trig_b:
+                found_b = wt_start
+                break
+        b_switch_sec = found_b if found_b is not None else (decide_start_sec + max(0.8, (speech_end_sec - decide_start_sec) * 0.52))
+
+    # Pre-build dimmed left Panel A for side-by-side recap split-screen if enabled
+    recap_panel_a: Image.Image | None = None
+    if scene.split_screen.enabled and not eff_ending.enabled:
+        pw_a, ph_a = 420, 1090
+        pa_far, pa_mid, pa_fg = load_or_build_parallax_planes(
+            scene.split_screen.panel_a_background or scene.background, bg_dir, pw_a, ph_a
+        )
+        pa_comp = pa_far.convert("RGBA")
+        pa_comp.alpha_composite(pa_mid, (0, 0))
+        if scene.split_screen.panel_a_char_id:
+            pa_rig = render_character_rig(char_id=scene.split_screen.panel_a_char_id, expression="neutral", prop="none")
+            th_a = 620
+            tw_a = max(64, int(round(th_a * (pa_rig.width / float(max(1, pa_rig.height))))))
+            pa_comp.alpha_composite(pa_rig.resize((tw_a, th_a), Image.Resampling.BILINEAR), (pw_a // 2 - tw_a // 2, ph_a - th_a - 24))
+        pa_comp.alpha_composite(pa_fg, (0, 0))
+        pa_arr = np.asarray(pa_comp, dtype=np.float32)
+        pa_arr[:, :, :3] *= 0.40  # Dim inactive comparison panel to 40% brightness
+        pa_arr[:, :, 0] *= 0.80
+        pa_arr[:, :, 2] = np.minimum(255.0, pa_arr[:, :, 2] * 1.15)
+        recap_panel_a = Image.fromarray(np.clip(pa_arr, 0, 255).astype(np.uint8), mode="RGBA")
+        pd_a = ImageDraw.Draw(recap_panel_a, "RGBA")
+        pd_a.rounded_rectangle((2, 2, pw_a - 3, ph_a - 3), radius=18, outline=(120, 152, 184, 165), width=4)
+        pd_a.rounded_rectangle((14, 14, pw_a - 14, 58), radius=10, fill=(10, 16, 26, 225), outline=(120, 152, 184, 165), width=2)
+        pd_a.text((pw_a * 0.5, 36), scene.split_screen.panel_a_label[:24], font=_load_font(20), fill=(192, 212, 232, 235), anchor="mm")
 
     bboxes: dict[str, BoundingBoxRecord] = {
         "night_pill": BoundingBoxRecord(name="night_pill", x1=NIGHT_PILL_BOX[0], y1=NIGHT_PILL_BOX[1], x2=NIGHT_PILL_BOX[2], y2=NIGHT_PILL_BOX[3]),
         "dawn_panel": BoundingBoxRecord(name="dawn_panel", x1=DAWN_PANEL_BOX[0], y1=DAWN_PANEL_BOX[1], x2=DAWN_PANEL_BOX[2], y2=DAWN_PANEL_BOX[3]),
     }
-    if scene.ending_choice.enabled:
+    if eff_ending.enabled:
         bboxes["ab_panel_a"] = BoundingBoxRecord(name="ab_panel_a", x1=AB_TOP_PANEL[0], y1=AB_TOP_PANEL[1], x2=AB_TOP_PANEL[2], y2=AB_TOP_PANEL[3])
         bboxes["ab_cta_strip"] = BoundingBoxRecord(name="ab_cta_strip", x1=AB_CTA_STRIP[0], y1=AB_CTA_STRIP[1], x2=AB_CTA_STRIP[2], y2=AB_CTA_STRIP[3])
         bboxes["ab_panel_b"] = BoundingBoxRecord(name="ab_panel_b", x1=AB_BOT_PANEL[0], y1=AB_BOT_PANEL[1], x2=AB_BOT_PANEL[2], y2=AB_BOT_PANEL[3])
@@ -891,8 +918,8 @@ def render_single_scene_silent_mp4(
                 env_idx = min(len(active_line.mouth_envelope_30fps) - 1, max(0, int(round(rel_sec * VIDEO_FPS))))
                 active_amp = active_line.mouth_envelope_30fps[env_idx]
 
-            # 1. Ending A/B Stacked Vertical Split-Screen Mode
-            if scene.ending_choice.enabled:
+            # 1. Ending A/B Stacked Vertical Split-Screen Mode (switches cleanly at "Now decide...")
+            if eff_ending.enabled and scene_t >= decide_start_sec:
                 canvas = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (6, 9, 18, 255))
                 in_tail = scene_t >= speech_end_sec
                 a_active = in_tail or (scene_t < b_switch_sec)
@@ -905,7 +932,7 @@ def render_single_scene_silent_mp4(
                     AB_TOP_PANEL[3] - AB_TOP_PANEL[1],
                     scene_t,
                     badge_font,
-                    scene.ending_choice.option_a_label,
+                    eff_ending.option_a_label,
                     a_bright,
                     a_active,
                 )
@@ -914,7 +941,7 @@ def render_single_scene_silent_mp4(
                     AB_BOT_PANEL[3] - AB_BOT_PANEL[1],
                     scene_t,
                     badge_font,
-                    scene.ending_choice.option_b_label,
+                    eff_ending.option_b_label,
                     b_bright,
                     b_active,
                 )
@@ -928,7 +955,7 @@ def render_single_scene_silent_mp4(
                 cd.rounded_rectangle(AB_CTA_STRIP, radius=24, fill=(14, 18, 30, 245), outline=outline_c, width=4)
                 cd.text(
                     ((AB_CTA_STRIP[0] + AB_CTA_STRIP[2]) * 0.5, (AB_CTA_STRIP[1] + AB_CTA_STRIP[3]) * 0.5),
-                    scene.ending_choice.cta_text,
+                    eff_ending.cta_text,
                     font=badge_font,
                     fill=COL_WHITE,
                     anchor="mm",
@@ -939,14 +966,15 @@ def render_single_scene_silent_mp4(
                     last_override_rgb = Image.frombytes("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), raw_buf)
                 canvas = (last_override_rgb.copy() if last_override_rgb is not None else Image.new("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), (8, 12, 20))).convert("RGBA")
             else:
-                # 2. True 3-Plane Parallax Virtual 2D Camera
-                zoom, dx, dy, tilt_deg = _compute_camera_params(scene, progress, scene_t)
+                # 2. Fast AVX2 3-Plane Parallax Virtual 2D Camera
+                zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
                 far_zoom = 1.0 + (zoom - 1.0) * 0.45
-                fg_zoom = 1.0 + (zoom - 1.0) * 1.30
 
-                far_frame = _transform_plane(far_rgb, far_zoom, dx * 0.35, dy * 0.35, tilt_deg * 0.6)
-                mid_frame = _transform_plane(mid_rgba, zoom, dx, dy, tilt_deg)
-                fg_frame = _transform_plane(fg_rgba, fg_zoom, dx * 1.55, dy * 1.55, tilt_deg * 1.1)
+                far_frame = _subpixel_box_resize(far_rgb, far_zoom, dx * 0.35, dy * 0.35)
+                mid_frame = _subpixel_box_resize(mid_rgba, zoom, dx, dy)
+                fg_ix = max(0, min(fg_rgba.width - VIDEO_WIDTH, int(round((fg_rgba.width - VIDEO_WIDTH) * 0.5 + dx * 1.55))))
+                fg_iy = max(0, min(fg_rgba.height - VIDEO_HEIGHT, int(round((fg_rgba.height - VIDEO_HEIGHT) * 0.5 + dy * 1.55))))
+                fg_frame = fg_rgba.crop((fg_ix, fg_iy, fg_ix + VIDEO_WIDTH, fg_iy + VIDEO_HEIGHT))
 
                 canvas = far_frame.convert("RGBA")
                 canvas.alpha_composite(mid_frame, (0, 0))
@@ -1038,6 +1066,18 @@ def render_single_scene_silent_mp4(
                     rd.rounded_rectangle((58, 248, 58 + bw, 298), radius=14, fill=(10, 14, 24, 224), outline=col, width=4)
                     rd.text((58 + bw * 0.5, 273), lbl, font=badge_font, fill=col, anchor="mm")
 
+                # Side-by-side 40%-dimmed comparison split-screen (legacy/recap scenes)
+                if recap_panel_a is not None:
+                    live_crop = canvas.crop((280, 340, 700, 1430))
+                    split_bg = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (6, 9, 18, 255))
+                    split_bg.alpha_composite(recap_panel_a, (58, 340))
+                    split_bg.alpha_composite(live_crop, (496, 340))
+                    sd = ImageDraw.Draw(split_bg, "RGBA")
+                    sd.rounded_rectangle((496, 340, 916, 1430), radius=18, outline=COL_AMBER, width=6)
+                    sd.rounded_rectangle((510, 354, 902, 398), radius=10, fill=(32, 22, 8, 232), outline=COL_AMBER, width=3)
+                    sd.text((706, 376), scene.split_screen.panel_b_label[:24], font=_load_font(20), fill=COL_AMBER, anchor="mm")
+                    canvas = split_bg
+
             # 4. Bottom vignette + Signature HUD + Sleek Borderless Captions
             canvas.alpha_composite(bottom_grad, (0, VIDEO_HEIGHT - bottom_grad.height))
             canvas.alpha_composite(night_pill_img, (NIGHT_PILL_BOX[0], NIGHT_PILL_BOX[1]))
@@ -1103,7 +1143,7 @@ def render_single_scene_silent_mp4(
     is_static = (
         scene.camera.effect == "static"
         and not scene.visual_events
-        and not scene.ending_choice.enabled
+        and not eff_ending.enabled
         and not scene.impact_shakes
     )
     static_hold = plan.duration_sec if is_static else 0.0
@@ -1116,5 +1156,5 @@ def render_single_scene_silent_mp4(
         frame_timers=frame_timers,
         hud_boxes=list(bboxes.values()),
         caption_chunks=caption_records,
-        rendered_ab_split=bool(scene.ending_choice.enabled),
+        rendered_ab_split=bool(eff_ending.enabled),
     )

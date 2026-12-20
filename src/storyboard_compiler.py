@@ -32,7 +32,8 @@ _BEAT_HEADER_RE = re.compile(
     re.IGNORECASE,
 )
 _NUMBERED_RE = re.compile(r"^\s*\d+\s*[\).:-]\s+")
-_SPEAKER_RE = re.compile(r"^(juan|maria|narrator)\s*:\s*", re.IGNORECASE)
+_SPEAKER_RE = re.compile(r"^([A-Z][a-z]{2,14})\s*:\s*")
+_FEMALE_NAMES = {"maria", "clara", "ana", "elena", "rosa", "nina", "lola"}
 
 _DANGER_WORDS: set[str] = {
     "midnight", "knock", "knocks", "scratch", "scratches", "blood",
@@ -144,6 +145,18 @@ def _has_any_word(text: str, terms: tuple[str, ...]) -> bool:
 
 def _pick_background(text_lower: str, tag_lower: str) -> str:
     combined = f"{tag_lower} {text_lower}"
+    if _has_any_word(combined, ("tubuhan", "sugarcane", "cane", "field")):
+        return "tubuhan_sugarcane_field.png"
+    if _has_any_word(combined, ("jeepney", "jeep", "rusted", "milepost")):
+        return "highway_rusted_jeepney.png"
+    if _has_any_word(combined, ("cemetery", "grave", "tomb", "mausoleum", "sementeryo")):
+        return "cemetery_mausoleum_mist.png"
+    if _has_any_word(combined, ("hospital", "ward", "clinic", "crib", "cradle")):
+        return "abandoned_ward_corridor.png"
+    if _has_any_word(combined, ("bedroom", "bed", "mosquito net", "kulambo", "pillow", "sleep")):
+        return "provincial_bedroom_kulambo.png"
+    if _has_any_word(combined, ("river", "boat", "bangka", "mangrove", "water", "ilog")):
+        return "mangrove_river_bridge.png"
     if _has_any_word(combined, ("banana", "lower half", "sagingan")):
         return "banana_grove_moonlit.png"
     if _has_any_word(combined, ("steel bars", "rehas", "barred", "choice a")):
@@ -154,9 +167,9 @@ def _pick_background(text_lower: str, tag_lower: str) -> str:
         return "barangay_street_lantern.png"
     if _has_any_word(combined, ("balete", "forest", "woods", "branch", "branches", "root", "roots", "jungle", "kapre")):
         return "balete_forest_midnight.png"
-    if _has_any_word(combined, ("highway", "road", "waiting shed", "shed", "streetlight", "street light", "jeep", "tricycle", "windshield", "engine", "bridge")):
+    if _has_any_word(combined, ("highway", "road", "waiting shed", "shed", "streetlight", "street light", "tricycle", "windshield", "engine", "bridge")):
         return "provincial_highway_fog.png"
-    if _has_any_word(combined, ("chapel", "church", "altar", "candle", "candles", "corridor", "hallway", "hospital", "school")):
+    if _has_any_word(combined, ("chapel", "church", "altar", "candle", "candles", "corridor", "hallway", "school")):
         return "abandoned_chapel_corridor.png"
     if _has_any_word(combined, ("roof", "tin", "rafter", "rafters", "nipa", "hut", "scratch", "scratches", "manananggal")):
         return "nipa_hut_tin_roof.png"
@@ -168,13 +181,37 @@ def _pick_background(text_lower: str, tag_lower: str) -> str:
 def _pick_monster(text_lower: str, tag_lower: str, full_story_lower: str = "") -> str | None:
     combined = f"{tag_lower} {text_lower}"
     for hay in (combined, full_story_lower):
+        if _has_any_word(hay, ("tikbalang", "hooves", "horse")):
+            return "tikbalang_shadow"
+        if _has_any_word(hay, ("tiyanak", "baby", "crying infant")):
+            return "tiyanak_shadow"
+        if _has_any_word(hay, ("aswang",)):
+            return "aswang_shadow"
+        if _has_any_word(hay, ("duwende", "mound", "punso")):
+            return "duwende_shadow"
         if _has_any_word(hay, ("kapre", "cigar", "tobacco")):
             return "kapre_shadow"
         if _has_any_word(hay, ("white lady", "kaperosa", "veil", "woman in white", "ghost")):
             return "white_lady"
-        if _has_any_word(hay, ("manananggal", "aswang", "severed", "wing", "wings")):
+        if _has_any_word(hay, ("manananggal", "severed", "wing", "wings")):
             return "manananggal_shadow"
     return None
+
+
+def _pick_foley_sfx(text_lower: str, bg: str, is_first: bool) -> list[dict[str, Any]]:
+    if _has_any_word(text_lower, ("tikbalang", "hooves", "horse", "milepost")):
+        return [{"sfx_id": "hoof_steps.wav", "offset_sec": 0.25, "gain_db": -5.0}]
+    if _has_any_word(text_lower, ("tubuhan", "sugarcane", "leaves", "stalks", "rustle")):
+        return [{"sfx_id": "cane_rustle.wav", "offset_sec": 0.20, "gain_db": -6.0}]
+    if _has_any_word(text_lower, ("jeepney", "engine", "stalled", "stalls")):
+        return [{"sfx_id": "engine_stall.wav", "offset_sec": 0.30, "gain_db": -5.5}]
+    if _has_any_word(text_lower, ("chapel", "cemetery", "bell", "grave", "mausoleum")):
+        return [{"sfx_id": "distant_bell_toll.wav", "offset_sec": 0.20, "gain_db": -6.5}]
+    if _has_any_word(text_lower, ("tiyanak", "baby", "crying", "scream")):
+        return [{"sfx_id": "eerie_cry_echo.wav", "offset_sec": 0.25, "gain_db": -6.5}]
+    if "roof" in bg or "tin" in bg:
+        return [{"sfx_id": "tin_roof_scratch.wav", "offset_sec": 0.35, "gain_db": -5.5}]
+    return [{"sfx_id": "heavy_knock.wav", "offset_sec": 0.35, "gain_db": -5.5}] if is_first else []
 
 
 def _extract_red_keywords(text: str) -> list[str]:
@@ -219,11 +256,16 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
         body = _NUMBERED_RE.sub("", body).strip()
 
         speaker = "juan"
+        is_named_in_universe = False
         sp_match = _SPEAKER_RE.match(body)
         if sp_match:
-            speaker = sp_match.group(1).lower()
-            if speaker == "narrator":
+            sp_name = sp_match.group(1).lower()
+            if sp_name == "narrator":
                 speaker = "juan"
+                is_named_in_universe = False
+            else:
+                speaker = sanitize_episode_stem(sp_name)
+                is_named_in_universe = True
             body = body[sp_match.end() :].strip()
 
         body = re.sub(r"\s+", " ", body).strip()
@@ -251,6 +293,7 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
 
         if is_whisper and sp_match is None:
             speaker = "maria"
+            is_named_in_universe = True
 
         bg = _pick_background(body_lower, tag_str)
         monster = _pick_monster(body_lower, tag_str, full_story_lower if is_jumpscare else "")
@@ -269,7 +312,7 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
             speed = 0.96
             pause = 0.32
 
-        # Characters (v2 rigged expressions + eye targets + props)
+        # Characters (v2 rigged expressions + custom survivor IDs + eye targets + props)
         characters: list[dict[str, Any]]
         if is_jumpscare and monster:
             characters = [{"char_id": monster, "position": "center", "scale": 1.12, "expression": "wide_panic", "eye_target": "look_camera", "prop": "none"}]
@@ -279,11 +322,9 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                 {"char_id": "juan", "position": "right", "scale": 0.90, "expression": "dread", "eye_target": "look_up_roof", "prop": "flashlight"},
             ]
         elif is_whisper:
-            characters = [{"char_id": "maria" if speaker == "maria" else "juan", "position": "center", "scale": 1.02, "expression": "whisper_tense", "eye_target": "look_up_roof", "prop": "warning_hand"}]
-        elif speaker == "maria":
-            characters = [{"char_id": "maria", "position": "center", "scale": 1.0, "expression": "dread", "eye_target": "look_camera", "prop": "none"}]
+            characters = [{"char_id": speaker, "position": "center", "scale": 1.02, "expression": "whisper_tense", "eye_target": "look_up_roof", "prop": "warning_hand"}]
         else:
-            characters = [{"char_id": "juan", "position": "center", "scale": 1.0, "expression": "dread", "eye_target": "look_camera", "prop": "lantern" if idx == 0 else "flashlight"}]
+            characters = [{"char_id": speaker, "position": "center", "scale": 1.0, "expression": "dread", "eye_target": "look_camera", "prop": "lantern" if idx == 0 else "flashlight"}]
 
         # Camera & Lighting
         has_ab_dilemma = is_last and bool(re.search(r"\bdecide\b.*\bor\b", body_lower))
@@ -296,36 +337,45 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
             camera = {"effect": "slow_push_in", "intensity": 0.10}
             lighting = {"fog_density": 0.34, "darkness_level": 0.42, "flashlight_sweep": True}
             transition = "fade_black"
-            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.25, "gain_db": -7.5}]
+            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.25, "gain_db": -7.5}] + _pick_foley_sfx(body_lower, bg, False)
         elif is_split:
             camera = {"effect": "pan_right", "intensity": 0.08}
             lighting = {"fog_density": 0.24, "darkness_level": 0.28, "flashlight_sweep": True}
             transition = "glitch_cut"
-            sfx = [{"sfx_id": "tin_roof_scratch.wav" if "roof" in bg else "wood_rafter_creak.wav", "offset_sec": 0.4, "gain_db": -6.5}]
+            sfx = _pick_foley_sfx(body_lower, bg, False) or [{"sfx_id": "wood_rafter_creak.wav", "offset_sec": 0.4, "gain_db": -6.5}]
         else:
             camera = {"effect": "slow_push_in" if idx % 2 == 0 else "handheld_tremor", "intensity": 0.08}
             lighting = {"fog_density": 0.28, "darkness_level": 0.24, "flashlight_sweep": "flashlight" in tag_str}
             transition = "fade_black"
-            sfx = [{"sfx_id": "heavy_knock.wav", "offset_sec": 0.35, "gain_db": -5.5}] if idx == 0 else []
+            sfx = _pick_foley_sfx(body_lower, bg, idx == 0)
+
+        ab_m = re.search(r"(?i)\bnow(?:\s+you)?\s+decide\s*:\s*([^,.;!?]+?)\s*,?\s+or\s+([^.!?]+)", body)
+        if ab_m:
+            opt_a, opt_b = ab_m.group(1).strip(), ab_m.group(2).strip()
+            a_lbl, b_lbl = f"[A] {opt_a.upper()[:30]}", f"[B] {opt_b.upper()[:30]}"
+            a_trig = next((w.lower().strip(".,!?") for w in opt_a.split() if len(w) >= 3 and w.lower() not in {"the", "for", "your", "out"}), "salt")
+            b_trig = next((w.lower().strip(".,!?") for w in opt_b.split() if len(w) >= 3 and w.lower() not in {"the", "for", "your", "out"}), "sprint")
+        else:
+            a_lbl, b_lbl, a_trig, b_trig = "[A] CHOICE A", "[B] CHOICE B", "salt", "sprint"
 
         ending_choice = {
             "enabled": has_ab_dilemma,
-            "option_a_label": "[A] CHOICE A",
-            "option_b_label": "[B] CHOICE B",
+            "option_a_label": a_lbl,
+            "option_b_label": b_lbl,
             "cta_text": "COMMENT A OR B",
-            "option_a_trigger_word": "salt" if "salt" in body_lower else "drop",
-            "option_b_trigger_word": "sprint" if "sprint" in body_lower else "bolt",
+            "option_a_trigger_word": a_trig,
+            "option_b_trigger_word": b_trig,
             "sting_tail_sec": 1.20,
         }
 
         # Split screen panel A contrasting background
         panel_a_bg = "barred_steel_window.png" if bg != "barred_steel_window.png" else "sari_sari_midnight.png"
         split_spec = {
-            "enabled": False,
-            "layout": "top_bottom",
+            "enabled": is_split and not has_ab_dilemma,
+            "layout": "side_by_side_recap" if is_split else "top_bottom",
             "panel_a_background": panel_a_bg if is_split else None,
             "panel_a_char_id": "juan" if is_split else None,
-            "panel_a_label": "CHOICE A — FROZEN",
+            "panel_a_label": "OTHER PATH — FROZEN",
             "panel_b_label": "ACTIVE — YOUR PATH",
         }
 
@@ -351,13 +401,13 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                 "dialogue": [
                     {
                         "speaker": speaker,
-                        "is_narrator": (speaker == "juan" or "you " in body_lower or has_ab_dilemma),
+                        "is_narrator": (not is_named_in_universe) or has_ab_dilemma,
                         "text": body,
                         "delivery": delivery,
                         "whisper_silence_cut": is_whisper,
                         "red_keywords": _extract_red_keywords(body),
-                        "cyan_keywords": ["salt"] if "salt" in body_lower else [],
-                        "amber_keywords": ["sprint"] if "sprint" in body_lower else [],
+                        "cyan_keywords": [a_trig] if has_ab_dilemma else [],
+                        "amber_keywords": [b_trig] if has_ab_dilemma else [],
                         "speed": speed,
                         "pause_after_sec": pause,
                     }

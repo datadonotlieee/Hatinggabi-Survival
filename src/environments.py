@@ -447,6 +447,165 @@ def _build_provincial_safehouse(w: int, h: int) -> tuple[Image.Image, Image.Imag
     return far.convert("RGB"), mid, fg
 
 
+def _build_tubuhan_sugarcane(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """Dense moonlit sugarcane field (tubuhan) with muddy track & concrete milepost."""
+    far = _vgrad(w, h, (10, 10, 22), (24, 18, 28)).convert("RGBA")
+    far = _add_moon(far, int(w * 0.62), int(h * 0.19), int(w * 0.078), (220, 214, 240))
+    fd = ImageDraw.Draw(far, "RGBA")
+    for sx in range(-10, w + 20, 26):
+        tilt = ((sx * 7) % 36) - 18
+        fd.line((sx, int(h * 0.72), sx + tilt, int(h * 0.34)), fill=(16, 22, 24, 220), width=6)
+
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    ground_y = int(h * 0.70)
+    md.rectangle((0, ground_y, w, h), fill=(12, 12, 14, 255))
+    md.polygon([(int(w * 0.40), ground_y), (int(w * 0.60), ground_y), (int(w * 0.88), h), (int(w * 0.12), h)], fill=(22, 18, 16, 255))
+    # Towering sugarcane stalks lining both sides of track
+    rng = np.random.default_rng(303)
+    for sx in list(range(16, int(w * 0.36), 34)) + list(range(int(w * 0.64), w - 10, 34)):
+        sway = int(rng.integers(-48, 48))
+        top_y = int(rng.integers(int(h * 0.18), int(h * 0.38)))
+        md.line((sx, ground_y + 28, sx + sway, top_y), fill=(22, 38, 30, 255), width=10)
+        _draw_banana_leaf(md, (sx + sway * 0.5, top_y + 120), (sx + sway - 90, top_y + 40), 22, (16, 36, 28, 245), outline_w=3)
+    # Weathered concrete barangay milepost
+    mx = int(w * 0.70)
+    md.rounded_rectangle((mx - 34, ground_y - 96, mx + 34, ground_y + 30), radius=12, fill=(104, 108, 118, 255), outline=OUTLINE, width=6)
+    md.rectangle((mx - 22, ground_y - 54, mx + 22, ground_y - 42), fill=(36, 40, 48, 220))
+
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    fgd = ImageDraw.Draw(fg, "RGBA")
+    for side_x, tip_x in ((-20, int(w * 0.24)), (w + 20, int(w * 0.76))):
+        _draw_banana_leaf(fgd, (side_x, int(h * 0.58)), (tip_x, int(h * 0.28)), 34, (8, 18, 16, 245), outline_w=4)
+    _add_rain_fg(fg, 145, 77, alpha=42)
+    return far.convert("RGB"), mid, fg
+
+
+def _build_highway_rusted_jeepney(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """Foggy provincial highway with abandoned rusted Philippine jeepney."""
+    far = _vgrad(w, h, (7, 11, 22), (24, 28, 42)).convert("RGBA")
+    far = _add_moon(far, int(w * 0.28), int(h * 0.18), int(w * 0.068), (218, 228, 250))
+    fd = ImageDraw.Draw(far, "RGBA")
+    fd.polygon([(0, int(h * 0.56)), (int(w * 0.22), int(h * 0.47)), (int(w * 0.50), int(h * 0.54)), (int(w * 0.76), int(h * 0.45)), (w, int(h * 0.54)), (w, int(h * 0.66)), (0, int(h * 0.66))], fill=(10, 14, 24, 255))
+
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    road_y = int(h * 0.64)
+    md.rectangle((0, road_y, w, h), fill=(12, 15, 22, 255))
+    md.polygon([(int(w * 0.42), road_y), (int(w * 0.58), road_y), (int(w * 0.96), h), (int(w * 0.04), h)], fill=(19, 23, 34, 255))
+    for i in range(5):
+        y1 = road_y + 38 + i * 110
+        md.polygon([(w * 0.5 - 5 - i, y1), (w * 0.5 + 5 + i, y1), (w * 0.5 + 8 + i * 2, y1 + 52), (w * 0.5 - 8 - i * 2, y1 + 52)], fill=(214, 174, 82, 185))
+
+    # Abandoned rusted Philippine jeepney on road shoulder
+    jx, jy = int(w * 0.14), road_y - 190
+    md.rounded_rectangle((jx, jy + 52, jx + 410, jy + 190), radius=18, fill=(78, 42, 34, 255), outline=OUTLINE, width=7)
+    md.polygon([(jx + 40, jy + 54), (jx + 68, jy), (jx + 390, jy), (jx + 410, jy + 54)], fill=(54, 48, 52, 255), outline=OUTLINE, width=6)
+    # Windshield & passenger window cutouts
+    md.rectangle((jx + 74, jy + 16, jx + 162, jy + 62), fill=(14, 20, 30, 255), outline=OUTLINE, width=5)
+    md.rectangle((jx + 186, jy + 18, jx + 372, jy + 74), fill=(10, 14, 22, 255), outline=OUTLINE, width=5)
+    # Hood & flickering amber headlamp glow
+    md.rounded_rectangle((jx - 62, jy + 100, jx + 18, jy + 174), radius=12, fill=(92, 48, 36, 255), outline=OUTLINE, width=6)
+    md.ellipse((jx + 36, jy + 168, jx + 114, jy + 236), fill=(20, 22, 28, 255), outline=OUTLINE, width=6)
+    md.ellipse((jx + 296, jy + 168, jx + 374, jy + 236), fill=(20, 22, 28, 255), outline=OUTLINE, width=6)
+    # Dim flickering amber headlight beam on wet road
+    beam = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(beam).polygon([(jx - 60, jy + 132), (0, jy + 20), (0, jy + 320)], fill=(255, 183, 3, 62))
+    mid = Image.alpha_composite(mid, beam.filter(ImageFilter.GaussianBlur(radius=14)))
+
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    _add_rain_fg(fg, 150, 81, alpha=44)
+    return far.convert("RGB"), mid, fg
+
+
+def _build_cemetery_mist(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    far = _vgrad(w, h, (6, 9, 18), (18, 22, 34)).convert("RGBA")
+    far = _add_moon(far, int(w * 0.50), int(h * 0.20), int(w * 0.088), (196, 218, 248))
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    gy = int(h * 0.70)
+    md.rectangle((0, gy, w, h), fill=(12, 15, 20, 255))
+    # Stone mausoleum & crosses
+    md.rectangle((int(w * 0.28), gy - 260, int(w * 0.72), gy + 16), fill=(32, 36, 46, 255), outline=OUTLINE, width=7)
+    md.polygon([(int(w * 0.24), gy - 260), (int(w * 0.50), gy - 340), (int(w * 0.76), gy - 260)], fill=(40, 44, 56, 255), outline=OUTLINE, width=7)
+    md.rounded_rectangle((int(w * 0.43), gy - 170, int(w * 0.57), gy + 16), radius=34, fill=(10, 12, 18, 255), outline=OUTLINE, width=5)
+    for cx in (int(w * 0.14), int(w * 0.86)):
+        md.rectangle((cx - 10, gy - 160, cx + 10, gy + 10), fill=(52, 58, 70, 255), outline=OUTLINE, width=4)
+        md.rectangle((cx - 42, gy - 122, cx + 42, gy - 102), fill=(52, 58, 70, 255), outline=OUTLINE, width=4)
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    _add_rain_fg(fg, 100, 91, alpha=34)
+    return far.convert("RGB"), mid, fg
+
+
+def _build_abandoned_ward(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    far = _vgrad(w, h, (8, 14, 20), (14, 26, 30)).convert("RGBA")
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    md.polygon([(0, 0), (int(w * 0.22), int(h * 0.22)), (int(w * 0.22), int(h * 0.74)), (0, h)], fill=(26, 34, 38, 255), outline=OUTLINE, width=6)
+    md.polygon([(w, 0), (int(w * 0.78), int(h * 0.22)), (int(w * 0.78), int(h * 0.74)), (w, h)], fill=(26, 34, 38, 255), outline=OUTLINE, width=6)
+    md.rectangle((int(w * 0.36), int(h * 0.26), int(w * 0.64), int(h * 0.30)), fill=(124, 232, 255, 210))
+    md.polygon([(int(w * 0.22), int(h * 0.74)), (int(w * 0.78), int(h * 0.74)), (w, h), (0, h)], fill=(16, 22, 26, 255))
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    return far.convert("RGB"), mid, fg
+
+
+def _build_bedroom_kulambo(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    far = _vgrad(w, h, (8, 10, 20), (16, 18, 30)).convert("RGBA")
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    md.rectangle((0, int(h * 0.72), w, h), fill=(18, 13, 10, 255))
+    # Capiz-shell window ajar
+    md.rectangle((int(w * 0.62), int(h * 0.28), int(w * 0.88), int(h * 0.50)), fill=(22, 36, 58, 255), outline=OUTLINE, width=8)
+    # Wooden bed & draped mosquito net (kulambo)
+    md.rectangle((int(w * 0.14), int(h * 0.60), int(w * 0.76), int(h * 0.74)), fill=(48, 32, 22, 255), outline=OUTLINE, width=6)
+    md.polygon([(int(w * 0.18), int(h * 0.14)), (int(w * 0.72), int(h * 0.14)), (int(w * 0.78), int(h * 0.62)), (int(w * 0.12), int(h * 0.62))], fill=(182, 198, 220, 72), outline=(210, 224, 244, 135), width=4)
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    return far.convert("RGB"), mid, fg
+
+
+def _build_mangrove_river(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    far = _vgrad(w, h, (5, 10, 20), (14, 24, 34)).convert("RGBA")
+    far = _add_moon(far, int(w * 0.52), int(h * 0.20), int(w * 0.082), (186, 222, 255))
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    wy = int(h * 0.60)
+    md.rectangle((0, wy, w, h), fill=(9, 18, 28, 255))
+    # Bridge pilings & bangka outrigger silhouette
+    md.rectangle((0, int(h * 0.48), w, int(h * 0.52)), fill=(30, 36, 46, 255), outline=OUTLINE, width=5)
+    for px in (int(w * 0.22), int(w * 0.78)):
+        md.rectangle((px - 22, int(h * 0.52), px + 22, h), fill=(22, 26, 36, 255), outline=OUTLINE, width=5)
+    md.polygon([(int(w * 0.24), wy + 120), (int(w * 0.74), wy + 120), (int(w * 0.66), wy + 168), (int(w * 0.32), wy + 168)], fill=(34, 24, 18, 255), outline=OUTLINE, width=5)
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    _add_rain_fg(fg, 120, 104, alpha=38)
+    return far.convert("RGB"), mid, fg
+
+
+def _build_universal_custom_env(bg_name: str, w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """Deterministic procedural 3-plane horror environment for ANY future custom bg_name."""
+    low = bg_name.lower()
+    seed = sum((i + 1) * ord(ch) for i, ch in enumerate(low))
+    rng = np.random.default_rng(seed)
+    sky_top = (8, 10, 22) if "water" not in low else (5, 12, 24)
+    sky_bot = (24, 16, 26) if any(k in low for k in ("blood", "hell", "fire", "balete")) else (18, 26, 44)
+    far = _vgrad(w, h, sky_top, sky_bot).convert("RGBA")
+    far = _add_moon(far, int(w * rng.uniform(0.28, 0.74)), int(h * rng.uniform(0.14, 0.24)), int(w * 0.068))
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    gy = int(h * 0.68)
+    md.rectangle((0, gy, w, h), fill=(11, 14, 22, 255))
+    if any(k in low for k in ("house", "room", "hut", "wall", "door", "school")):
+        for wx in range(0, w, 72):
+            md.rectangle((wx, 0, wx + 66, gy), fill=(26, 24, 30, 255), outline=OUTLINE, width=3)
+    else:
+        for _ in range(7):
+            tx = int(rng.integers(40, w - 40))
+            tw = int(rng.integers(22, 54))
+            md.rectangle((tx, int(h * 0.26), tx + tw, gy + 20), fill=(14, 22, 24, 245), outline=OUTLINE, width=4)
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    _add_rain_fg(fg, 125, seed % 997, alpha=38)
+    return far.convert("RGB"), mid, fg
+
+
 _BUILDERS = {
     "barangay_street_lantern.png": _build_barangay_street,
     "sari_sari_midnight.png": _build_sari_sari,
@@ -455,6 +614,12 @@ _BUILDERS = {
     "tin_ceiling_closeup.png": _build_tin_ceiling_closeup,
     "banana_grove_moonlit.png": _build_banana_grove_moonlit,
     "bunker_radio_room.png": _build_provincial_safehouse,
+    "tubuhan_sugarcane_field.png": _build_tubuhan_sugarcane,
+    "highway_rusted_jeepney.png": _build_highway_rusted_jeepney,
+    "cemetery_mausoleum_mist.png": _build_cemetery_mist,
+    "abandoned_ward_corridor.png": _build_abandoned_ward,
+    "provincial_bedroom_kulambo.png": _build_bedroom_kulambo,
+    "mangrove_river_bridge.png": _build_mangrove_river,
 }
 
 
@@ -473,28 +638,34 @@ def load_or_build_parallax_planes(
     if bg_path.is_file():
         with Image.open(bg_path) as raw:
             base = raw.convert("RGB").resize((over_w, over_h), Image.Resampling.LANCZOS)
-    else:
-        base = _vgrad(over_w, over_h, (8, 12, 24), (16, 20, 34))
-    empty_mid = Image.new("RGBA", (over_w, over_h), (0, 0, 0, 0))
-    fg = Image.new("RGBA", (over_w, over_h), (0, 0, 0, 0))
-    _add_rain_fg(fg, 110, 19, alpha=34)
-    return base, empty_mid, fg
+        empty_mid = Image.new("RGBA", (over_w, over_h), (0, 0, 0, 0))
+        fg = Image.new("RGBA", (over_w, over_h), (0, 0, 0, 0))
+        _add_rain_fg(fg, 110, 19, alpha=34)
+        return base, empty_mid, fg
+    return _build_universal_custom_env(bg_name, over_w, over_h)
+
+
+def ensure_single_background_png(bg_name: str, bg_dir: Path, force: bool = False) -> bool:
+    """Composite and write 1080x1920 static PNG on demand for ANY custom bg_name."""
+    bg_dir.mkdir(parents=True, exist_ok=True)
+    target = bg_dir / bg_name
+    if target.exists() and not force:
+        return False
+    builder = _BUILDERS.get(bg_name, lambda ww, hh: _build_universal_custom_env(bg_name, ww, hh))
+    far_rgb, mid_rgba, fg_rgba = builder(VIDEO_WIDTH, VIDEO_HEIGHT)
+    comp = far_rgb.convert("RGBA")
+    comp.alpha_composite(mid_rgba, (0, 0))
+    comp.alpha_composite(fg_rgba, (0, 0))
+    comp.convert("RGB").save(target, "PNG", optimize=True)
+    return True
 
 
 def seed_background_pngs(bg_dir: Path, force: bool = False) -> list[str]:
     """Composite and save 1080x1920 static PNG previews for Gate 1 & UI thumbnails."""
-    bg_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
-    for name, builder in _BUILDERS.items():
-        target = bg_dir / name
-        if target.exists() and not force:
-            continue
-        far_rgb, mid_rgba, fg_rgba = builder(VIDEO_WIDTH, VIDEO_HEIGHT)
-        comp = far_rgb.convert("RGBA")
-        comp.alpha_composite(mid_rgba, (0, 0))
-        comp.alpha_composite(fg_rgba, (0, 0))
-        comp.convert("RGB").save(target, "PNG", optimize=True)
-        written.append(name)
+    for name in _BUILDERS:
+        if ensure_single_background_png(name, bg_dir, force=force):
+            written.append(name)
     return written
 
 
@@ -534,29 +705,31 @@ def draw_tin_tear_open_overlay(
     half_w = 18 + 245 * ease
     half_h = 26 + 150 * ease
 
-    # Volumetric moonlight + crimson warning backlight cone flooding the room
+    # Volumetric moonlight + crimson warning backlight cone (1/4-res blur = ~20x faster!)
     pulse = 0.85 + 0.15 * math.sin(event_dt * 12.0)
-    cone = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(cone)
+    qw, qh = max(1, width // 4), max(1, height // 4)
+    cone_q = Image.new("RGBA", (qw, qh), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cone_q)
     cd.polygon(
         [
-            (cx - half_w * 0.8, seam_y + half_h * 0.2),
-            (cx + half_w * 0.8, seam_y + half_h * 0.2),
-            (cx + width * 0.46, height * 0.82),
-            (cx - width * 0.46, height * 0.82),
+            ((cx - half_w * 0.8) * 0.25, (seam_y + half_h * 0.2) * 0.25),
+            ((cx + half_w * 0.8) * 0.25, (seam_y + half_h * 0.2) * 0.25),
+            ((cx + width * 0.46) * 0.25, (height * 0.82) * 0.25),
+            ((cx - width * 0.46) * 0.25, (height * 0.82) * 0.25),
         ],
         fill=(182, 212, 255, int(68 * ease)),
     )
     cd.polygon(
         [
-            (cx - half_w * 0.55, seam_y),
-            (cx + half_w * 0.55, seam_y),
-            (cx + width * 0.34, height * 0.72),
-            (cx - width * 0.34, height * 0.72),
+            ((cx - half_w * 0.55) * 0.25, seam_y * 0.25),
+            ((cx + half_w * 0.55) * 0.25, seam_y * 0.25),
+            ((cx + width * 0.34) * 0.25, (height * 0.72) * 0.25),
+            ((cx - width * 0.34) * 0.25, (height * 0.72) * 0.25),
         ],
         fill=(230, 57, 70, int(92 * ease * pulse)),
     )
-    canvas = Image.alpha_composite(canvas, cone.filter(ImageFilter.GaussianBlur(radius=24)))
+    cone_full = cone_q.filter(ImageFilter.GaussianBlur(radius=6)).resize((width, height), Image.Resampling.BILINEAR)
+    canvas = Image.alpha_composite(canvas, cone_full)
 
     # Ripped sky aperture
     gap_pts = [

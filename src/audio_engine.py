@@ -41,6 +41,7 @@ from src.schema import (
     VIDEO_FPS,
     WordTiming,
     parse_mmss,
+    resolve_ending_choice,
 )
 from src.setup_models import ensure_kokoro_models, get_default_voices_dir
 
@@ -70,6 +71,7 @@ _FOLKLORE_PHONETIC_TEXT: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bkubo\b", re.IGNORECASE), "koo-boh"),
     (re.compile(r"\bnipa\b", re.IGNORECASE), "nee-pah"),
     (re.compile(r"\byero\b", re.IGNORECASE), "yeh-roh"),
+    (re.compile(r"\btubuhan\b", re.IGNORECASE), "too-boo-hahn"),
     (re.compile(r"\bjuan\b", re.IGNORECASE), "hwahn"),
     (re.compile(r"\bbantay\b", re.IGNORECASE), "bahn-tie"),
 ]
@@ -343,7 +345,10 @@ class KokoroLocalEngine:
             if w_name:
                 return w_name
 
-        if sp == "maria" and delivery != "baritone":
+        is_female_sp = sp in {"maria", "clara", "ana", "elena", "rosa", "nina", "lola", "bea", "joy", "grace"} or (
+            sp.endswith(("a", "ia", "na", "ra")) and sp not in {"joshua", "kuya"}
+        )
+        if is_female_sp and delivery != "baritone":
             m_name = self._pick_first(["af_bella", "af_sarah", "af_heart"])
             if m_name:
                 return m_name
@@ -606,7 +611,10 @@ def build_episode_audio_plan(
     align_backends_used: set[str] = set()
 
     try:
-        for scene in script.scenes:
+        total_scenes = len(script.scenes)
+        for s_idx, scene in enumerate(script.scenes):
+            is_last_scene = s_idx == total_scenes - 1
+            eff_ending = resolve_ending_choice(scene, is_last_scene)
             # Strict global 1:1 clock — ignores per-scene hardcoded offsets!
             timeline_cursor_sec = global_frame_cursor / float(script.fps)
             scene_dawn_start = max(0.0, global_start_countdown - timeline_cursor_sec)
@@ -703,8 +711,8 @@ def build_episode_audio_plan(
                         f"Voiced {processed}/{total_lines} [{line.delivery}] via {used_backend}",
                     )
 
-            if scene.ending_choice.enabled:
-                raw_duration = max(scene.min_duration_sec, last_speech_end_sec + scene.ending_choice.sting_tail_sec)
+            if eff_ending.enabled:
+                raw_duration = max(scene.min_duration_sec, last_speech_end_sec + eff_ending.sting_tail_sec)
             else:
                 raw_duration = max(scene.min_duration_sec, scene_cursor_sec + 0.14)
             frame_count = max(1, int(math.ceil(raw_duration * script.fps)))

@@ -30,6 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from src import STUDIO_NAME, TARGET_FPS, TARGET_HEIGHT, TARGET_WIDTH, __version__
+from src.asset_forger import forge_episode_assets
 from src.audio_engine import detect_tts_backend
 from src.ffmpeg_locator import ensure_ffmpeg_on_path
 from src.gdrive_sync import (
@@ -64,6 +65,7 @@ STATIC_DIR = PROJECT_ROOT / "static"
 
 EMPLOYEE_ORDER: tuple[EmployeeId, ...] = (
     "director",
+    "asset_artist",
     "sound_booth",
     "animator",
     "horror_mixer",
@@ -406,6 +408,7 @@ async def api_save_episode(script: EpisodeScript) -> dict[str, Any]:
 
 @app.post("/api/preflight")
 async def api_preflight(script: EpisodeScript) -> dict[str, Any]:
+    forge_episode_assets(script, ASSETS_DIR)
     report = run_preflight_qa(script, ASSETS_DIR)
     state.add_log(
         "info" if report.passed else "error",
@@ -422,8 +425,8 @@ async def api_storyboard_templates() -> list[dict[str, Any]]:
 
 @app.post("/api/storyboard/compile")
 async def api_storyboard_compile(sub: StoryboardSubmission) -> dict[str, Any]:
-    ensure_demo_assets(PROJECT_ROOT)
     script = compile_storyboard(sub, PROJECT_ROOT)
+    forge_episode_assets(script, ASSETS_DIR)
     preflight = run_preflight_qa(script, ASSETS_DIR)
     return {
         "stem": sanitize_episode_stem(script.episode_id),
@@ -434,8 +437,8 @@ async def api_storyboard_compile(sub: StoryboardSubmission) -> dict[str, Any]:
 
 @app.post("/api/storyboard/submit")
 async def api_storyboard_submit(sub: StoryboardSubmission) -> dict[str, Any]:
-    ensure_demo_assets(PROJECT_ROOT)
     script = compile_storyboard(sub, PROJECT_ROOT)
+    forge_episode_assets(script, ASSETS_DIR)
     preflight = run_preflight_qa(script, ASSETS_DIR)
     if not preflight.passed:
         raise HTTPException(status_code=422, detail=preflight.errors)

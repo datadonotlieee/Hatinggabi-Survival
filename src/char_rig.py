@@ -20,13 +20,34 @@ import math
 import shutil
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+import numpy as np
+from PIL import Image, ImageDraw
 
 from src.schema import EyeTarget, ExpressionType, PropType
 
 OUTLINE = (10, 12, 18, 255)
 HUMAN_W, HUMAN_H = 580, 860
 MONSTER_W, MONSTER_H = 760, 920
+
+_GLOW_CACHE: dict[tuple[int, tuple[int, int, int], int], Image.Image] = {}
+
+
+def _get_radial_glow(radius: int, rgb: tuple[int, int, int], peak_alpha: int) -> Image.Image:
+    """Pre-baked cached radial glow sprite (eliminates per-frame GaussianBlur!)."""
+    key = (radius, rgb, peak_alpha)
+    cached = _GLOW_CACHE.get(key)
+    if cached is not None:
+        return cached
+    size = radius * 2
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    cx = radius - 0.5
+    dist2 = ((xx - cx) ** 2 + (yy - cx) ** 2) / max(1.0, float(radius * radius))
+    alpha = np.clip(np.exp(-dist2 * 2.8) * float(peak_alpha) * (dist2 <= 1.0), 0, 255).astype(np.uint8)
+    arr = np.empty((size, size, 4), dtype=np.uint8)
+    arr[:, :, 0], arr[:, :, 1], arr[:, :, 2], arr[:, :, 3] = rgb[0], rgb[1], rgb[2], alpha
+    sprite = Image.fromarray(arr, mode="RGBA")
+    _GLOW_CACHE[key] = sprite
+    return sprite
 
 
 def normalize_expression(expr: str) -> str:
@@ -40,6 +61,51 @@ def normalize_expression(expr: str) -> str:
     return "neutral"
 
 
+def _draw_capsule_solid(
+    draw: ImageDraw.ImageDraw,
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    radius: float,
+    color: tuple[int, int, int, int],
+) -> None:
+    dx = p2[0] - p1[0]
+    dy = p2[1] - p1[1]
+    length = math.hypot(dx, dy)
+    draw.ellipse((p1[0] - radius, p1[1] - radius, p1[0] + radius, p1[1] + radius), fill=color)
+    draw.ellipse((p2[0] - radius, p2[1] - radius, p2[0] + radius, p2[1] + radius), fill=color)
+    if length < 1e-3:
+        return
+    nx = -dy / length
+    ny = dx / length
+    quad = [
+        (p1[0] + nx * radius, p1[1] + ny * radius),
+        (p2[0] + nx * radius, p2[1] + ny * radius),
+        (p2[0] - nx * radius, p2[1] - ny * radius),
+        (p1[0] - nx * radius, p1[1] - ny * radius),
+    ]
+    draw.polygon(quad, fill=color)
+
+
+def _draw_bent_arm(
+    draw: ImageDraw.ImageDraw,
+    sh: tuple[float, float],
+    el: tuple[float, float],
+    wr: tuple[float, float],
+    w_upper: float,
+    w_fore: float,
+    fill: tuple[int, int, int, int],
+    outline_w: int = 7,
+    outline: tuple[int, int, int, int] = OUTLINE,
+) -> None:
+    """Seamless 2-pass bent sleeve/arm (all outlines first, then fills — zero elbow rings!)."""
+    ru = w_upper * 0.5
+    rf = w_fore * 0.5
+    _draw_capsule_solid(draw, sh, el, ru + outline_w, outline)
+    _draw_capsule_solid(draw, el, wr, rf + outline_w, outline)
+    _draw_capsule_solid(draw, sh, el, ru, fill)
+    _draw_capsule_solid(draw, el, wr, rf, fill)
+
+
 def _draw_capsule(
     draw: ImageDraw.ImageDraw,
     p1: tuple[float, float],
@@ -50,39 +116,9 @@ def _draw_capsule(
     outline: tuple[int, int, int, int] = OUTLINE,
 ) -> None:
     """Draw a clean thick-outlined rounded limb segment from p1 to p2."""
-    dx = p2[0] - p1[0]
-    dy = p2[1] - p1[1]
-    length = math.hypot(dx, dy)
-    if length < 1e-3:
-        r = width * 0.5
-        draw.ellipse((p1[0] - r, p1[1] - r, p1[0] + r, p1[1] + r), fill=fill, outline=outline, width=outline_w)
-        return
-    nx = -dy / length
-    ny = dx / length
-    r_out = width * 0.5 + outline_w * 0.65
     r_in = width * 0.5
-
-    # Outer outline capsule
-    quad_out = [
-        (p1[0] + nx * r_out, p1[1] + ny * r_out),
-        (p2[0] + nx * r_out, p2[1] + ny * r_out),
-        (p2[0] - nx * r_out, p2[1] - ny * r_out),
-        (p1[0] - nx * r_out, p1[1] - ny * r_out),
-    ]
-    draw.ellipse((p1[0] - r_out, p1[1] - r_out, p1[0] + r_out, p1[1] + r_out), fill=outline)
-    draw.ellipse((p2[0] - r_out, p2[1] - r_out, p2[0] + r_out, p2[1] + r_out), fill=outline)
-    draw.polygon(quad_out, fill=outline)
-
-    # Inner fill capsule
-    quad_in = [
-        (p1[0] + nx * r_in, p1[1] + ny * r_in),
-        (p2[0] + nx * r_in, p2[1] + ny * r_in),
-        (p2[0] - nx * r_in, p2[1] - ny * r_in),
-        (p1[0] - nx * r_in, p1[1] - ny * r_in),
-    ]
-    draw.ellipse((p1[0] - r_in, p1[1] - r_in, p1[0] + r_in, p1[1] + r_in), fill=fill)
-    draw.ellipse((p2[0] - r_in, p2[1] - r_in, p2[0] + r_in, p2[1] + r_in), fill=fill)
-    draw.polygon(quad_in, fill=fill)
+    _draw_capsule_solid(draw, p1, p2, r_in + outline_w * 0.65, outline)
+    _draw_capsule_solid(draw, p1, p2, r_in, fill)
 
 
 def _draw_kerosene_lantern(
@@ -122,13 +158,10 @@ def _draw_kerosene_lantern(
         fh = 26 + 6 * math.sin(t * 23.0)
         d.polygon([(hx - 9, top_y + 78), (hx + sway, top_y + 78 - fh), (hx + 9, top_y + 78)], fill=(255, 168, 48, 255))
         d.ellipse((hx - 5, top_y + 62, hx + 5, top_y + 78), fill=(255, 248, 210, 255))
-        # Subtle warm radial aura around glass
-        glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        gd = ImageDraw.Draw(glow)
-        r = 108 + 12 * math.sin(t * 17.0)
-        gd.ellipse((hx - r, top_y + 52 - r, hx + r, top_y + 52 + r), fill=(255, 184, 72, 74))
-        gd.ellipse((hx - 56, top_y + 52 - 56, hx + 56, top_y + 52 + 56), fill=(255, 222, 128, 105))
-        img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(radius=18)))
+        # Cached warm radial glow (quantized radius = max 2 cache entries, zero GaussianBlur!)
+        glow_r = 116 if math.sin(t * 17.0) >= 0.0 else 108
+        glow_sp = _get_radial_glow(glow_r, (255, 192, 82), 118)
+        img.alpha_composite(glow_sp, (int(hx - glow_r), int(top_y + 52 - glow_r)))
     elif smoke_alpha > 0.02:
         pts = [
             (hx + math.sin(t * 4.0 + i * 0.7) * (5 + i * 3.2), top_y - i * 16)
@@ -174,6 +207,42 @@ def _draw_salt_pouch(draw: ImageDraw.ImageDraw, hand_pos: tuple[float, float]) -
         draw.ellipse((sx - 3, sy - 3, sx + 3, sy + 3), fill=(255, 255, 255, 255))
 
 
+_FEMALE_SURVIVORS = {"maria", "clara", "ana", "elena", "rosa", "nina", "lola", "bea", "joy", "grace"}
+_SURVIVOR_PALETTES = [
+    ((53, 79, 62, 255), (34, 52, 40, 255), (242, 198, 102, 255)),   # olive-drab
+    ((38, 78, 88, 255), (24, 50, 58, 255), (124, 232, 255, 255)),   # slate-teal
+    ((110, 59, 40, 255), (72, 36, 24, 255), (245, 178, 72, 255)),   # rust-ochre
+    ((62, 50, 75, 255), (40, 32, 50, 255), (228, 186, 120, 255)),   # charcoal-plum
+    ((36, 62, 94, 255), (21, 38, 60, 255), (242, 178, 72, 255)),    # midnight-navy
+    ((122, 46, 62, 255), (78, 28, 40, 255), (228, 186, 120, 255)),  # deep-maroon
+]
+
+
+def _human_palette_for_id(char_id: str) -> tuple[bool, tuple, tuple, tuple, tuple, tuple, tuple, tuple, tuple]:
+    cid = char_id.lower().strip()
+    if cid == "juan":
+        return (
+            False,
+            (36, 62, 94, 255), (21, 38, 60, 255), (22, 26, 36, 255),
+            (242, 178, 72, 255), (206, 158, 122, 255), (164, 118, 86, 255),
+            (20, 19, 25, 255), (124, 232, 255, 92),
+        )
+    if cid == "maria":
+        return (
+            True,
+            (122, 46, 62, 255), (78, 28, 40, 255), (28, 34, 48, 255),
+            (228, 186, 120, 255), (216, 170, 138, 255), (172, 128, 98, 255),
+            (28, 20, 24, 255), (255, 196, 128, 96),
+        )
+    is_fem = cid in _FEMALE_SURVIVORS or (cid.endswith(("a", "ia", "na", "ra")) and cid not in ("joshua", "kuya"))
+    hval = sum((i + 1) * ord(ch) for i, ch in enumerate(cid))
+    coat, coat_dark, accent = _SURVIVOR_PALETTES[hval % len(_SURVIVOR_PALETTES)]
+    skin_tone = [(208, 160, 124, 255), (218, 172, 140, 255), (192, 142, 108, 255)][hval % 3]
+    skin_sh = (max(0, skin_tone[0] - 42), max(0, skin_tone[1] - 40), max(0, skin_tone[2] - 36), 255)
+    hair_col = [(20, 18, 24, 255), (30, 22, 22, 255), (24, 24, 30, 255)][hval % 3]
+    return (is_fem, coat, coat_dark, (24, 28, 38, 255), accent, skin_tone, skin_sh, hair_col, (accent[0], accent[1], accent[2], 92))
+
+
 def _render_human_rig(
     char_id: str,
     expression: ExpressionType,
@@ -187,7 +256,8 @@ def _render_human_rig(
 ) -> Image.Image:
     w, h = HUMAN_W, HUMAN_H
     expr = normalize_expression(expression)
-    phase = 0.0 if char_id == "juan" else 1.7
+    is_female, coat, coat_dark, inner_shirt, accent, skin, skin_shadow, hair, rim = _human_palette_for_id(char_id)
+    phase = 0.0 if not is_female else 1.7
     breath = math.sin(time_sec * 2.25 + phase)
 
     # Terror jitter on wide_panic
@@ -199,29 +269,8 @@ def _render_human_rig(
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
 
-    if char_id == "juan":
-        coat = (36, 62, 94, 255)
-        coat_dark = (21, 38, 60, 255)
-        inner_shirt = (22, 26, 36, 255)
-        accent = (242, 178, 72, 255)
-        skin = (206, 158, 122, 255)
-        skin_shadow = (164, 118, 86, 255)
-        hair = (20, 19, 25, 255)
-        rim = (124, 232, 255, 92)
-    else:
-        # Maria: warm barangay maroon cardigan/jacket, clean hair silhouette (NO headset, NO dark neck shape!)
-        coat = (122, 46, 62, 255)
-        coat_dark = (78, 28, 40, 255)
-        inner_shirt = (28, 34, 48, 255)
-        accent = (228, 186, 120, 255)
-        skin = (216, 170, 138, 255)
-        skin_shadow = (172, 128, 98, 255)
-        hair = (28, 20, 24, 255)
-        rim = (255, 196, 128, 96)
-
-    # 1. Maria back hair (side-swept loose ponytail & shoulder drape strictly BEHIND head/shoulders,
-    #    keeping neck & jawline bright and uncluttered so nothing reads like a beard!)
-    if char_id == "maria":
+    # 1. Female back hair (side-swept loose ponytail strictly BEHIND head/shoulders)
+    if is_female:
         sway = math.sin(time_sec * 1.9 + phase) * 5.0
         # Back shoulder-length volume framing high sides of head/ears only
         draw.polygon(
@@ -276,24 +325,20 @@ def _render_human_rig(
         l_el, l_ha = (cx - 160, torso_top + 168), (cx - 144, torso_top + 306)
         r_el, r_ha = (cx + 160, torso_top + 168), (cx + 144, torso_top + 306)
 
-    # Back/left arm behind torso rim
-    _draw_capsule(draw, sh_l, l_el, 54, coat_dark, outline_w=7)
-    _draw_capsule(draw, l_el, l_ha, 44, coat_dark, outline_w=7)
+    # Back/left arm behind torso rim (seamless 2-pass bent sleeve)
+    _draw_bent_arm(draw, sh_l, l_el, l_ha, 54, 44, coat_dark, outline_w=6)
     draw.ellipse((l_ha[0] - 24, l_ha[1] - 22, l_ha[0] + 24, l_ha[1] + 22), fill=skin, outline=OUTLINE, width=6)
 
-    # Tapered grounded torso + jacket silhouette
+    # Tapered grounded torso + widened shoulders (zero ball-joint shoulder circles!)
     torso_poly = [
-        (cx - 126, torso_top + 22),
+        (cx - 134, torso_top + 24),
         (cx - 72, torso_top - 4),
         (cx + 72, torso_top - 4),
-        (cx + 126, torso_top + 22),
+        (cx + 134, torso_top + 24),
         (cx + 142, 854),
         (cx - 142, 854),
     ]
     draw.polygon(torso_poly, fill=coat, outline=OUTLINE, width=8)
-    # Rounded shoulder caps
-    draw.ellipse((sh_l[0] - 42, sh_l[1] - 34, sh_l[0] + 44, sh_l[1] + 54), fill=coat, outline=OUTLINE, width=7)
-    draw.ellipse((sh_r[0] - 44, sh_r[1] - 34, sh_r[0] + 42, sh_r[1] + 54), fill=coat, outline=OUTLINE, width=7)
 
     # Inner shirt & lapels
     draw.polygon([(cx - 56, torso_top - 2), (cx, torso_top + 132), (cx + 56, torso_top - 2)], fill=inner_shirt, outline=OUTLINE, width=6)
@@ -301,7 +346,7 @@ def _render_human_rig(
     draw.polygon([(cx + 58, torso_top - 4), (cx + 102, torso_top + 96), (cx + 28, torso_top + 138), (cx, torso_top + 132)], fill=coat_dark, outline=OUTLINE, width=5)
     draw.line((cx, torso_top + 132, cx, 852), fill=OUTLINE, width=7)
 
-    if char_id == "juan":
+    if not is_female:
         # Provincial rain jacket chest pocket & shoulder strap
         draw.rounded_rectangle((cx - 94, torso_top + 168, cx - 34, torso_top + 214), radius=8, fill=coat_dark, outline=OUTLINE, width=4)
         draw.line((cx - 90, torso_top + 182, cx - 38, torso_top + 182), fill=accent, width=5)
@@ -333,9 +378,9 @@ def _render_human_rig(
     draw.arc((cx - 106, 118 + bob, cx + 106, 380 + bob), start=300, end=42, fill=rim, width=5)
 
     # Hair crown & natural bangs
-    if char_id == "juan":
+    if not is_female:
         draw.pieslice((cx - 118, 92 + bob, cx + 118, 282 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=7)
-        # Short tousled front locks
+        # Short tousled front locks + sideburns connecting cleanly to upper ears
         draw.polygon(
             [
                 (cx - 110, 184 + bob),
@@ -350,8 +395,10 @@ def _render_human_rig(
             ],
             fill=hair,
         )
+        draw.polygon([(cx - 114, 178 + bob), (cx - 102, 232 + bob), (cx - 92, 184 + bob)], fill=hair)
+        draw.polygon([(cx + 114, 178 + bob), (cx + 102, 232 + bob), (cx + 92, 184 + bob)], fill=hair)
     else:
-        # Maria clean parted front hair & temple wisps (keeps ears/jaw/neck clearly visible!)
+        # Maria clean parted front hair & temple wisps (seamless dark crown, no inner outlines!)
         draw.pieslice((cx - 120, 96 + bob, cx + 120, 294 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=7)
         draw.polygon(
             [
@@ -362,8 +409,6 @@ def _render_human_rig(
                 (cx - 92, 246 + bob),
             ],
             fill=hair,
-            outline=OUTLINE,
-            width=4,
         )
         draw.polygon(
             [
@@ -374,8 +419,6 @@ def _render_human_rig(
                 (cx + 92, 246 + bob),
             ],
             fill=hair,
-            outline=OUTLINE,
-            width=4,
         )
 
     # 4. Dynamic Facial Acting: Eye Tracking + Pupil Shrink + Brows
@@ -437,9 +480,9 @@ def _render_human_rig(
         draw.rectangle((cx - 18, my - 9, cx + 18, my - 2), fill=(242, 240, 236, 255))
         draw.ellipse((cx - 12, my + 6, cx + 12, my + 15), fill=(152, 54, 64, 255))
 
-    # 6. Front/Right Articulated Arm & Barangay Survival Prop
-    _draw_capsule(draw, sh_r, r_el, 54, coat, outline_w=7)
-    _draw_capsule(draw, r_el, r_ha, 44, coat, outline_w=7)
+    # 6. Front/Right Articulated Arm & Barangay Survival Prop (seamless 2-pass sleeve!)
+    _draw_bent_arm(draw, sh_r, r_el, r_ha, 54, 44, coat, outline_w=6)
+    draw.ellipse((sh_r[0] - 28, sh_r[1] - 28, sh_r[0] + 22, sh_r[1] + 28), fill=coat)
 
     if prop == "flashlight":
         _draw_flashlight(draw, r_ha, time_sec)
@@ -530,18 +573,15 @@ def _render_manananggal_rig(
     for target in (rw_tip, (cx + 292, 424 + hover_y - flap * 0.65), (cx + 196, 474 + hover_y - flap * 0.38)):
         draw.line((rw_wrist[0], rw_wrist[1], target[0], target[1]), fill=wing_bone, width=5)
 
-    # Subtle crimson rim glow behind severed mist torso
-    mist_glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    mgd = ImageDraw.Draw(mist_glow)
-    for i in range(18):
-        phase_m = (time_sec * 0.85 + i * 0.19) % 1.0
-        mx = cx + math.sin(i * 2.3 + time_sec * 1.4) * (36 + (i % 5) * 20)
-        my = 560 + hover_y + phase_m * 220.0
-        rad = 18 + (i % 4) * 14
-        alpha = int((1.0 - phase_m) * (105 if i % 3 else 78))
-        col = (28, 12, 22, alpha) if i % 4 else (168, 32, 44, int(alpha * 0.55))
-        mgd.ellipse((mx - rad, my - rad, mx + rad, my + rad), fill=col)
-    img = Image.alpha_composite(img, mist_glow.filter(ImageFilter.GaussianBlur(radius=14)))
+    # Subtle drifting mist wisps behind severed torso (cached radial glow sprites, zero GaussianBlur!)
+    dark_wisp = _get_radial_glow(36, (28, 12, 22), 72)
+    red_wisp = _get_radial_glow(32, (168, 32, 44), 52)
+    for i in range(12):
+        phase_m = (time_sec * 0.85 + i * 0.23) % 1.0
+        mx = int(cx + math.sin(i * 2.3 + time_sec * 1.4) * (36 + (i % 5) * 20))
+        my = int(560 + hover_y + phase_m * 200.0)
+        sp = red_wisp if i % 4 == 0 else dark_wisp
+        img.alpha_composite(sp, (mx - sp.width // 2, my - sp.height // 2))
     draw = ImageDraw.Draw(img, "RGBA")
 
     # Jagged Severed Torso fading downward into tendrils
@@ -558,30 +598,49 @@ def _render_manananggal_rig(
         (cx - 80, 610 + hover_y),
     ]
     draw.polygon(torso_pts, fill=body_fill, outline=outline, width=6)
-    # Faint rib silhouette arcs
     for ry in (392, 434, 476):
         draw.arc((cx - 58, ry + hover_y, cx + 58, ry + 32 + hover_y), start=20, end=160, fill=(44, 30, 44, 180), width=4)
 
-    # Elongated 3-Clawed Reaching Hands
+    # Elongated 3-Clawed Reaching Hands (seamless 2-pass arms + dark bone-slate claws!)
     twitch = math.sin(time_sec * 8.5) * 8.0
     for side in (-1, 1):
         sh = (cx + side * 86, sh_y + 20)
         el = (cx + side * 144, sh_y + 152 + side * twitch * 0.4)
         wr = (cx + side * 126, sh_y + 286 + twitch * side)
-        _draw_capsule(draw, sh, el, 34, body_fill, outline_w=6, outline=outline)
-        _draw_capsule(draw, el, wr, 24, body_fill, outline_w=6, outline=outline)
-        # 3 long razor claws
+        _draw_bent_arm(draw, sh, el, wr, 34, 24, body_fill, outline_w=6, outline=outline)
         for ci, c_ang in enumerate((-0.42, 0.0, 0.42)):
             ang = math.pi * 0.5 + side * (-0.28 + c_ang)
-            tx = wr[0] + math.cos(ang) * (54 - abs(ci - 1) * 6)
-            ty = wr[1] + math.sin(ang) * (56 - abs(ci - 1) * 6)
-            mx = (wr[0] + tx) * 0.5 - side * 8
-            my = (wr[1] + ty) * 0.5
-            draw.line([wr, (mx, my), (tx, ty)], fill=(208, 198, 212, 245), width=6)
+            clen = 56 - abs(ci - 1) * 6
+            px_n, py_n = -math.sin(ang), math.cos(ang)
+            tx = wr[0] + math.cos(ang) * clen
+            ty = wr[1] + math.sin(ang) * clen
+            draw.polygon(
+                [
+                    (wr[0] + px_n * 7, wr[1] + py_n * 7),
+                    (wr[0] - px_n * 7, wr[1] - py_n * 7),
+                    (tx, ty),
+                ],
+                fill=(68, 60, 74, 255),
+                outline=outline,
+                width=3,
+            )
+            draw.ellipse((tx - 3, ty - 3, tx + 3, ty + 3), fill=(186, 48, 58, 235))
 
-    # Gaunt Head + 11 Asymmetric Hanging Jagged Hair Strands
+    # Gaunt Head + Arched Jagged Hair Crown + 11 Asymmetric Hanging Hair Strands
     head_y = 148 + hover_y
     hair_sway = math.sin(time_sec * 2.6) * 6.0
+    draw.polygon(
+        [
+            (cx - 92, head_y + 28),
+            (cx - 72, head_y - 10),
+            (cx - 32, head_y - 18),
+            (cx, head_y - 24),
+            (cx + 34, head_y - 16),
+            (cx + 74, head_y - 8),
+            (cx + 92, head_y + 28),
+        ],
+        fill=(10, 7, 14, 255),
+    )
     for hi in range(11):
         hx = cx - 92 + hi * 18.4
         hlen = 142 + ((hi * 37) % 108)
@@ -595,7 +654,6 @@ def _render_manananggal_rig(
             fill=(10, 7, 14, 255),
         )
 
-    # Angular gaunt head contour
     draw.polygon(
         [
             (cx - 64, head_y + 20),
@@ -612,14 +670,11 @@ def _render_manananggal_rig(
         width=6,
     )
 
-    # Hollow Glowing Pale-Yellow + Crimson Predator Eyes with sharp V-brows (NO frown!)
+    # Hollow Glowing Pale-Yellow + Crimson Predator Eyes (cached glow sprite!)
     eye_y = head_y + 100
-    eye_glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    eg = ImageDraw.Draw(eye_glow)
+    eye_sp = _get_radial_glow(28, (230, 57, 70), 150)
     for ex in (cx - 30, cx + 30):
-        eg.ellipse((ex - 26, eye_y - 18, ex + 26, eye_y + 18), fill=(230, 57, 70, 175))
-        eg.ellipse((ex - 13, eye_y - 10, ex + 13, eye_y + 10), fill=(255, 230, 109, 215))
-    img = Image.alpha_composite(img, eye_glow.filter(ImageFilter.GaussianBlur(radius=9)))
+        img.alpha_composite(eye_sp, (int(ex - 28), int(eye_y - 28)))
     draw = ImageDraw.Draw(img, "RGBA")
 
     for side, ex in ((-1, cx - 30), (1, cx + 30)):
@@ -660,12 +715,10 @@ def _render_kapre_rig(mouth_amp: float, time_sec: float) -> Image.Image:
     draw.ellipse((cx - 132, 74, cx + 132, 342), fill=(16, 12, 11, 255), outline=OUTLINE, width=7)
     draw.ellipse((cx - 245, 212, cx - 72, 412), fill=(18, 24, 18, 248))
     draw.ellipse((cx + 72, 212, cx + 245, 412), fill=(18, 24, 18, 248))
-    # Glowing amber eyes
-    eg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ed = ImageDraw.Draw(eg)
+    # Glowing amber eyes (cached glow sprite!)
+    amber_sp = _get_radial_glow(32, (255, 162, 42), 165)
     for ex in (cx - 52, cx + 52):
-        ed.ellipse((ex - 26, 172, ex + 26, 214), fill=(255, 162, 42, 185))
-    img = Image.alpha_composite(img, eg.filter(ImageFilter.GaussianBlur(radius=10)))
+        img.alpha_composite(amber_sp, (int(ex - 32), int(193 - 32)))
     draw = ImageDraw.Draw(img, "RGBA")
     for ex in (cx - 52, cx + 52):
         draw.ellipse((ex - 12, 184, ex + 12, 202), fill=(255, 226, 108, 255))
@@ -682,9 +735,8 @@ def _render_white_lady_rig(mouth_amp: float, time_sec: float) -> Image.Image:
     cx = w * 0.5
     hover = math.sin(time_sec * 1.9) * 10.0
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).polygon([(cx - 88, 290 + hover), (cx + 88, 290 + hover), (cx + 178, 858), (cx - 178, 858)], fill=(190, 224, 248, 72))
-    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(radius=22)))
+    gown_sp = _get_radial_glow(140, (190, 224, 248), 58)
+    img.alpha_composite(gown_sp, (int(cx - 140), int(560 + hover - 140)))
     draw = ImageDraw.Draw(img, "RGBA")
     draw.polygon(
         [(cx - 82, 310 + hover), (cx + 82, 310 + hover), (cx + 148, 858), (cx + 84, 822), (cx + 24, 858), (cx - 36, 820), (cx - 98, 858), (cx - 148, 826)],
@@ -702,6 +754,153 @@ def _render_white_lady_rig(mouth_amp: float, time_sec: float) -> Image.Image:
     else:
         draw.line((cx - 18, 290 + hover, cx + 18, 290 + hover), fill=(36, 40, 48, 220), width=5)
     return img
+
+
+def _render_tikbalang_rig(mouth_amp: float, time_sec: float) -> Image.Image:
+    """Towering horse-headed Tikbalang silhouette with burning crimson eyes & gaunt clawed arms."""
+    w, h = MONSTER_W, MONSTER_H
+    cx = w * 0.5
+    sway = math.sin(time_sec * 1.9) * 8.0
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+    body = (18, 14, 22, 252)
+    outline = (6, 4, 10, 255)
+    # Long hunched arms
+    for side in (-1, 1):
+        _draw_bent_arm(
+            draw, (cx + side * 124, 270), (cx + side * 196, 470 + side * sway * 0.5),
+            (cx + side * 174, 710 + side * sway), 54, 40, body, outline_w=6, outline=outline,
+        )
+        for ci in (-0.35, 0.0, 0.35):
+            ang = math.pi * 0.5 + side * (-0.15 + ci)
+            draw.line((cx + side * 174, 710 + side * sway, cx + side * 174 + math.cos(ang) * 44, 710 + side * sway + math.sin(ang) * 48), fill=(182, 168, 178, 235), width=6)
+    # Broad hunched torso
+    draw.polygon([(cx - 148, 260), (cx + 148, 260), (cx + 108, 860), (cx - 108, 860)], fill=body, outline=outline, width=7)
+    # Spiky ragged dark mane down neck
+    for mi in range(7):
+        my = 110 + mi * 26
+        draw.polygon([(cx - 64, my), (cx - 118 - (mi % 2) * 18, my + 12), (cx - 58, my + 28)], fill=(12, 8, 16, 255))
+        draw.polygon([(cx + 64, my), (cx + 118 + (mi % 2) * 18, my + 12), (cx + 58, my + 28)], fill=(12, 8, 16, 255))
+    # Tall pointed equine ears
+    draw.polygon([(cx - 72, 146), (cx - 108, 28), (cx - 32, 118)], fill=body, outline=outline, width=6)
+    draw.polygon([(cx + 72, 146), (cx + 108, 28), (cx + 32, 118)], fill=body, outline=outline, width=6)
+    # Elongated equine skull / snout
+    draw.polygon([(cx - 72, 128), (cx + 72, 128), (cx + 54, 294), (cx + 38, 344), (cx - 38, 344), (cx - 54, 294)], fill=(28, 22, 34, 255), outline=outline, width=6)
+    # Burning crimson eyes
+    eye_sp = _get_radial_glow(30, (230, 57, 70), 175)
+    for ex in (cx - 36, cx + 36):
+        img.alpha_composite(eye_sp, (int(ex - 30), int(188 - 30)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 36, cx + 36):
+        draw.ellipse((ex - 11, 180, ex + 11, 198), fill=(255, 230, 109, 255))
+    # Snout jaw / fangs
+    if mouth_amp > 0.2:
+        draw.polygon([(cx - 28, 292), (cx + 28, 292), (cx + 22, 336), (cx - 22, 336)], fill=(64, 12, 18, 255))
+    else:
+        draw.line((cx - 28, 306, cx + 28, 306), fill=(116, 30, 42, 240), width=5)
+    draw.ellipse((cx - 18, 314, cx - 8, 324), fill=(8, 6, 12, 255))
+    draw.ellipse((cx + 8, 314, cx + 18, 324), fill=(8, 6, 12, 255))
+    return img
+
+
+def _render_tiyanak_rig(mouth_amp: float, time_sec: float) -> Image.Image:
+    w, h = HUMAN_W, HUMAN_H
+    cx = w * 0.5
+    jitter = math.sin(time_sec * 16.0) * 3.0
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+    body = (22, 16, 26, 252)
+    draw.rounded_rectangle((cx - 96, 560, cx + 96, 845), radius=54, fill=body, outline=OUTLINE, width=6)
+    draw.ellipse((cx - 118 + jitter, 370, cx + 118 + jitter, 610), fill=(36, 28, 40, 255), outline=OUTLINE, width=6)
+    eye_sp = _get_radial_glow(24, (230, 57, 70), 165)
+    for ex in (cx - 42 + jitter, cx + 42 + jitter):
+        img.alpha_composite(eye_sp, (int(ex - 24), int(484 - 24)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 42 + jitter, cx + 42 + jitter):
+        draw.ellipse((ex - 9, 476, ex + 9, 492), fill=(255, 198, 92, 255))
+    draw.polygon([(cx - 44 + jitter, 540), (cx + 44 + jitter, 540), (cx + 30 + jitter, 588 if mouth_amp > 0.15 else 564), (cx - 30 + jitter, 588 if mouth_amp > 0.15 else 564)], fill=(68, 12, 18, 255))
+    return img
+
+
+def _render_aswang_rig(mouth_amp: float, time_sec: float) -> Image.Image:
+    w, h = MONSTER_W, MONSTER_H
+    cx = w * 0.5
+    twitch = math.sin(time_sec * 9.0) * 6.0
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+    body = (16, 12, 20, 252)
+    outline = (6, 4, 10, 255)
+    for side in (-1, 1):
+        _draw_bent_arm(draw, (cx + side * 108, 340), (cx + side * 188, 520), (cx + side * 150, 720 + twitch * side), 42, 30, body, outline_w=6, outline=outline)
+    draw.polygon([(cx - 118, 320), (cx, 258), (cx + 118, 320), (cx + 96, 840), (cx - 96, 840)], fill=body, outline=outline, width=7)
+    for si in range(5):
+        sx = cx - 96 + si * 48
+        draw.polygon([(sx - 12, 310), (sx, 232 - (si % 2) * 24), (sx + 12, 310)], fill=(28, 20, 32, 255))
+    draw.ellipse((cx - 82, 160, cx + 82, 346), fill=(26, 20, 30, 255), outline=outline, width=6)
+    eye_sp = _get_radial_glow(28, (230, 57, 70), 175)
+    for ex in (cx - 32, cx + 32):
+        img.alpha_composite(eye_sp, (int(ex - 28), int(248 - 28)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 32, cx + 32):
+        draw.ellipse((ex - 9, 242, ex + 9, 256), fill=(255, 224, 102, 255))
+    if mouth_amp > 0.15:
+        draw.ellipse((cx - 32, 286, cx + 32, 330), fill=(68, 10, 18, 255))
+    return img
+
+
+def _render_duwende_rig(mouth_amp: float, time_sec: float) -> Image.Image:
+    w, h = HUMAN_W, HUMAN_H
+    cx = w * 0.5
+    bob = math.sin(time_sec * 2.5) * 4.0
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img, "RGBA")
+    draw.rounded_rectangle((cx - 86, 560 + bob, cx + 86, 850), radius=46, fill=(26, 22, 20, 252), outline=OUTLINE, width=6)
+    # Wide pointed salakot / mushroom hat
+    draw.polygon([(cx - 178, 520 + bob), (cx, 356 + bob), (cx + 178, 520 + bob)], fill=(58, 42, 26, 255), outline=OUTLINE, width=6)
+    draw.ellipse((cx - 182, 504 + bob, cx + 182, 548 + bob), fill=(36, 26, 18, 255), outline=OUTLINE, width=5)
+    eye_sp = _get_radial_glow(22, (124, 232, 168), 165)
+    for ex in (cx - 34, cx + 34):
+        img.alpha_composite(eye_sp, (int(ex - 22), int(552 + bob - 22)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 34, cx + 34):
+        draw.ellipse((ex - 7, 546 + bob, ex + 7, 558 + bob), fill=(224, 255, 210, 255))
+    del mouth_amp
+    return img
+
+
+def _render_generic_monster_rig(char_id: str, mouth_amp: float, time_sec: float) -> Image.Image:
+    w, h = MONSTER_W, MONSTER_H
+    cx = w * 0.5
+    hover = math.sin(time_sec * 2.2) * 12.0
+    seed = sum(ord(c) for c in char_id)
+    hue_rgb = (230, 57, 70) if seed % 2 == 0 else (255, 183, 3)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    wisp = _get_radial_glow(44, (24, 14, 28), 88)
+    for i in range(6):
+        mx = int(cx + math.sin(time_sec * 1.4 + i) * 60)
+        my = int(600 + hover + i * 28)
+        img.alpha_composite(wisp, (mx - 44, my - 44))
+    draw = ImageDraw.Draw(img, "RGBA")
+    draw.polygon([(cx - 110, 280 + hover), (cx + 110, 280 + hover), (cx + 88, 690 + hover), (cx, 620 + hover), (cx - 88, 690 + hover)], fill=(14, 12, 22, 250), outline=OUTLINE, width=6)
+    # Horns scaled from seed
+    h_spread = 92 + (seed % 38)
+    draw.polygon([(cx - 56, 168 + hover), (cx - h_spread, 64 + hover), (cx - 22, 134 + hover)], fill=(20, 16, 28, 255), outline=OUTLINE, width=5)
+    draw.polygon([(cx + 56, 168 + hover), (cx + h_spread, 64 + hover), (cx + 22, 134 + hover)], fill=(20, 16, 28, 255), outline=OUTLINE, width=5)
+    draw.ellipse((cx - 82, 138 + hover, cx + 82, 314 + hover), fill=(24, 18, 32, 255), outline=OUTLINE, width=6)
+    eye_sp = _get_radial_glow(28, hue_rgb, 175)
+    for ex in (cx - 34, cx + 34):
+        img.alpha_composite(eye_sp, (int(ex - 28), int(224 + hover - 28)))
+    draw = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 34, cx + 34):
+        draw.ellipse((ex - 9, 218 + hover, ex + 9, 232 + hover), fill=(255, 248, 220, 255))
+    del mouth_amp
+    return img
+
+
+_MONSTER_IDS = {
+    "manananggal_shadow", "kapre_shadow", "white_lady",
+    "tikbalang_shadow", "tiyanak_shadow", "aswang_shadow", "duwende_shadow",
+}
 
 
 def render_character_rig(
@@ -723,6 +922,16 @@ def render_character_rig(
         return _render_kapre_rig(mouth_amp, time_sec)
     if cid == "white_lady":
         return _render_white_lady_rig(mouth_amp, time_sec)
+    if cid == "tikbalang_shadow":
+        return _render_tikbalang_rig(mouth_amp, time_sec)
+    if cid == "tiyanak_shadow":
+        return _render_tiyanak_rig(mouth_amp, time_sec)
+    if cid == "aswang_shadow":
+        return _render_aswang_rig(mouth_amp, time_sec)
+    if cid == "duwende_shadow":
+        return _render_duwende_rig(mouth_amp, time_sec)
+    if cid.endswith("_shadow") or cid.startswith("monster_"):
+        return _render_generic_monster_rig(cid, mouth_amp, time_sec)
     return _render_human_rig(
         char_id=cid,
         expression=expression,
@@ -736,47 +945,49 @@ def render_character_rig(
     )
 
 
-def export_static_char_sprites(chars_dir: Path, force: bool = False) -> list[str]:
-    """Export real-alpha PNG previews in assets/chars/ for Gate 1 & UI thumbnails."""
+def export_single_char_sprites(chars_dir: Path, char_id: str, force: bool = False) -> list[str]:
+    """Export real-alpha PNG previews on demand for ANY survivor or monster char_id."""
     chars_dir.mkdir(parents=True, exist_ok=True)
+    cid = char_id.lower().strip()
+    is_monster = cid in _MONSTER_IDS or cid.endswith("_shadow") or cid.startswith("monster_")
+    exprs: tuple[str, ...] = ("alert", "wide_panic") if is_monster else ("neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert")
+    default_prop: PropType = "none" if is_monster else ("warning_hand" if cid in _FEMALE_SURVIVORS else "lantern")
+
     written: list[str] = []
+    for expr in exprs:
+        for state, amp, blink in (
+            ("mouth_closed", 0.0, False),
+            ("mouth_half", 0.30, False),
+            ("mouth_open", 0.72, False),
+            ("blink", 0.0, True),
+        ):
+            target = chars_dir / f"{cid}_{expr}_{state}.png"
+            if target.exists() and not force:
+                continue
+            img = render_character_rig(
+                char_id=cid,
+                expression=expr,  # type: ignore[arg-type]
+                eye_target="look_up_roof" if expr in ("whisper_tense", "wide_panic") else "look_camera",
+                prop=default_prop if expr != "neutral" else "none",
+                mouth_amp=amp,
+                is_speaking_in_universe=(amp > 0.0),
+                blink=blink,
+                time_sec=0.35,
+            )
+            img.save(target, "PNG", optimize=True)
+            written.append(target.name)
 
-    char_specs: list[tuple[str, tuple[str, ...], PropType]] = [
-        ("juan", ("neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"), "lantern"),
-        ("maria", ("neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"), "warning_hand"),
-        ("manananggal_shadow", ("alert", "wide_panic"), "none"),
-        ("kapre_shadow", ("alert",), "none"),
-        ("white_lady", ("alert",), "none"),
-    ]
+    fallback = chars_dir / f"{cid}.png"
+    src_expr = "alert" if is_monster else "neutral"
+    if force or not fallback.exists():
+        shutil.copy2(chars_dir / f"{cid}_{src_expr}_mouth_closed.png", fallback)
+        written.append(fallback.name)
+    return written
 
-    for cid, exprs, default_prop in char_specs:
-        for expr in exprs:
-            for state, amp, blink in (
-                ("mouth_closed", 0.0, False),
-                ("mouth_half", 0.30, False),
-                ("mouth_open", 0.72, False),
-                ("blink", 0.0, True),
-            ):
-                target = chars_dir / f"{cid}_{expr}_{state}.png"
-                if target.exists() and not force:
-                    continue
-                img = render_character_rig(
-                    char_id=cid,
-                    expression=expr,  # type: ignore[arg-type]
-                    eye_target="look_up_roof" if expr in ("whisper_tense", "wide_panic") else "look_camera",
-                    prop=default_prop if expr != "neutral" else "none",
-                    mouth_amp=amp,
-                    is_speaking_in_universe=(amp > 0.0),
-                    blink=blink,
-                    time_sec=0.35,
-                )
-                img.save(target, "PNG", optimize=True)
-                written.append(target.name)
 
-        fallback = chars_dir / f"{cid}.png"
-        src_expr = "alert" if cid in ("manananggal_shadow", "kapre_shadow", "white_lady") else "neutral"
-        if force or not fallback.exists():
-            shutil.copy2(chars_dir / f"{cid}_{src_expr}_mouth_closed.png", fallback)
-            written.append(fallback.name)
-
+def export_static_char_sprites(chars_dir: Path, force: bool = False) -> list[str]:
+    """Export real-alpha PNG previews in assets/chars/ for core cast & folklore entities."""
+    written: list[str] = []
+    for cid in ("juan", "maria", "manananggal_shadow", "kapre_shadow", "white_lady", "tikbalang_shadow"):
+        written.extend(export_single_char_sprites(chars_dir, cid, force=force))
     return written

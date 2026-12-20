@@ -19,11 +19,13 @@ import argparse
 import gc
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
 from typing import Callable
 
+from src.asset_forger import forge_episode_assets
 from src.audio_engine import build_episode_audio_plan
 from src.gdrive_sync import load_gdrive_settings, sync_export_to_gdrive
 from src.mixer_qa import (
@@ -53,14 +55,15 @@ from src.schema import (
 from src.seed_demo_assets import ensure_demo_assets
 
 EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
-    "director": ("Director", "Pre-Flight QA & Continuity"),
+    "director": ("Director", "Storyboard Audit & Law 13"),
+    "asset_artist": ("Asset Artist", "Procedural BG, Rig & Foley"),
     "sound_booth": ("Sound Booth", "Kokoro INT8 + Lexicon DSP"),
     "animator": ("2D Animator", "3-Plane Rig & Sub-Pixel Pipe"),
     "horror_mixer": ("Horror Mixer", "Continuous Bus & -16 LUFS"),
     "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v3.0-horror-engine-v2"
+RENDER_CACHE_VERSION = "v3.1-horror-engine-v2-fast"
 
 
 def _emit(
@@ -171,19 +174,37 @@ def run_episode_pipeline(
 
     active_emp: EmployeeId = "director"
     try:
-        # 1. DIRECTOR — Gate 1 Pre-Flight QA
+        # 1. DIRECTOR — Storyboard parsing & dispatch
         active_emp = "director"
-        _emit(on_event, "director", "working", 20.0, f"Auditing {episode_path.name} (Law 13, timers, assets)...", episode_stem)
+        _emit(on_event, "director", "working", 20.0, f"Auditing storyboard '{episode_path.name}'...", episode_stem)
         script = EpisodeScript.model_validate(json.loads(episode_path.read_text(encoding="utf-8")))
-        preflight = run_preflight_qa(script, assets_dir)
-        if not preflight.passed:
-            raise ValueError(f"Pre-Flight QA FAILED: {' | '.join(preflight.errors)}")
         _emit(
             on_event,
             "director",
             "done",
             100.0,
-            f"Gate 1 PASS — '{script.title}' ({preflight.total_words} words, {len(script.scenes)} shots).",
+            f"Dispatched '{script.title}' ({len(script.scenes)} shots) -> Asset Artist.",
+            episode_stem,
+        )
+
+        # 2. ASSET ARTIST — Universal procedural BG, character rig & Foley forger
+        active_emp = "asset_artist"
+        _emit(on_event, "asset_artist", "working", 10.0, "Scanning storyboard for missing BGs, rigs & Foley SFX...", episode_stem)
+        forged = forge_episode_assets(
+            script,
+            assets_dir,
+            on_progress=lambda pct, msg: _emit(on_event, "asset_artist", "working", pct, msg, episode_stem),
+        )
+        forged_count = sum(len(v) for v in forged.values())
+        preflight = run_preflight_qa(script, assets_dir)
+        if not preflight.passed:
+            raise ValueError(f"Pre-Flight QA FAILED: {' | '.join(preflight.errors)}")
+        _emit(
+            on_event,
+            "asset_artist",
+            "done",
+            100.0,
+            f"Forged {forged_count} new asset(s); Gate 1 PASS ({preflight.total_words} words, {len(script.scenes)} shots).",
             episode_stem,
         )
 
@@ -238,6 +259,7 @@ def run_episode_pipeline(
                 span = (done_f / float(max(1, total_f))) * (100.0 / float(total_scenes))
                 _emit(on_event, "animator", "working", base + span, f"{_sid}: piped frame {done_f}/{total_f}", episode_stem)
 
+            tmp_silent = build_dir / f"{scene.scene_id}_{sc_hash}_silent.tmp.mp4"
             telem = render_single_scene_silent_mp4(
                 script=script,
                 scene=scene,
@@ -245,16 +267,37 @@ def run_episode_pipeline(
                 scene_index=s_idx,
                 is_last_scene=is_last,
                 assets_dir=assets_dir,
-                out_mp4_path=cached_silent,
+                out_mp4_path=tmp_silent,
                 fog_tex=fog_tex,
                 flashlight_mask=flashlight_mask,
                 night_pill_img=night_pill_img,
                 bottom_grad=bottom_grad,
                 on_frame_progress=_on_frame,
             )
+            os.replace(tmp_silent, cached_silent)
             meta_json.write_text(json.dumps(telem.model_dump()), encoding="utf-8")
             telemetries.append(telem)
             scene_silent_paths.append(cached_silent)
+
+        # Crash-proof cache check: re-render any missing chunk into build_dir before stitch
+        for s_idx, (scene, plan, sp) in enumerate(zip(script.scenes, scene_plans, scene_silent_paths)):
+            if not sp.is_file() or sp.stat().st_size < 1000:
+                fallback_mp4 = build_dir / f"recover_{s_idx:02d}_{scene.scene_id}_silent.mp4"
+                _emit(on_event, "animator", "working", 98.0, f"Recovering missing chunk {scene.scene_id}...", episode_stem)
+                render_single_scene_silent_mp4(
+                    script=script,
+                    scene=scene,
+                    plan=plan,
+                    scene_index=s_idx,
+                    is_last_scene=(s_idx == total_scenes - 1),
+                    assets_dir=assets_dir,
+                    out_mp4_path=fallback_mp4,
+                    fog_tex=fog_tex,
+                    flashlight_mask=flashlight_mask,
+                    night_pill_img=night_pill_img,
+                    bottom_grad=bottom_grad,
+                )
+                scene_silent_paths[s_idx] = fallback_mp4
 
         del fog_tex, flashlight_mask, night_pill_img, bottom_grad
         gc.collect()

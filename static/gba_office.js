@@ -14,12 +14,16 @@ const W = COLS * TILE;
 const H = ROWS * TILE;
 const OUT = "#202028";
 
-const ORDER = ["director", "sound_booth", "animator", "horror_mixer", "qa_inspector"];
+const ORDER = ["director", "asset_artist", "sound_booth", "animator", "horror_mixer", "qa_inspector"];
 
 const EMP = {
   director: {
     name: "PROF. DIRECTOR", seat: [11, 3], face: "up", hand: [11, 4],
     hair: "#6a4028", body: "#f4f4f0", shade: "#c8c8c0", accent: "#d83838", kind: "coat_tie",
+  },
+  asset_artist: {
+    name: "ASSET ARTIST", seat: [16, 3], face: "up", hand: [16, 4],
+    hair: "#2d2438", body: "#2b6cb0", shade: "#1e4e8c", accent: "#f6ad55", kind: "beret",
   },
   sound_booth: {
     name: "SOUND BOOTH", seat: [6, 3], face: "up", hand: [6, 4],
@@ -50,6 +54,7 @@ const FURN = [
   [3, 2, 1, 1],    // fern
   [5, 1, 3, 2],    // sound booth desk
   [10, 1, 4, 2],   // director desk
+  [15, 1, 3, 2],   // asset artist desk
   [21, 2, 2, 1],   // blue stools
   [0, 4, 1, 2],    // box stack
   [8, 4, 1, 1],    // spare chair
@@ -64,7 +69,7 @@ const FURN = [
   [23, 12, 1, 1],  // fern
 ];
 
-const NIGHT_LAMPS = [[104, 40], [192, 40], [40, 220], [168, 220], [280, 220], [344, 150]];
+const NIGHT_LAMPS = [[104, 40], [192, 40], [264, 40], [40, 220], [168, 220], [280, 220], [344, 150]];
 
 function rf(c, x, y, w, h, col) {
   c.fillStyle = col;
@@ -318,6 +323,7 @@ export function initGbaOffice(canvas, speakerEl, textEl, onSelect) {
   fern(48, 32);
   desk(80, 16, 48, 32, { monitor: [84, 19], books: [106, 22], owner: "sound_booth" });
   desk(160, 16, 64, 32, { monitor: [200, 19], openBook: [166, 22], mug: [188, 24], owner: "director" });
+  desk(240, 16, 48, 32, { tablet: [244, 21], monitor: [264, 19], owner: "asset_artist" });
   blueStool(336, 32);
   blueStool(352, 32);
   boxStack(0, 64, 16, 32);
@@ -692,6 +698,7 @@ export function initGbaOffice(canvas, speakerEl, textEl, onSelect) {
     }
     if (c.kind === "coat_glasses" && dir !== "up") R(7, 11, 2, 3, c.accent);
     if (c.kind === "headband" && dir !== "up") R(4, 13, 8, 1, "#202028");
+    if (c.kind === "beret" && dir !== "up") R(5, 11, 6, 5, "#1e4e8c");
 
     // Arms
     if (side) {
@@ -739,6 +746,10 @@ export function initGbaOffice(canvas, speakerEl, textEl, onSelect) {
     } else if (c.kind === "headset" && dir !== "up") {
       R(2, 5, 2, 3, c.accent);
       R(4, 8, 3, 1, OUT);
+    } else if (c.kind === "beret") {
+      R(2, 0, 12, 3, OUT);
+      R(3, 1, 10, 2, c.accent);
+      R(10, -1, 3, 2, c.accent);
     }
 
     // Eyes

@@ -27,7 +27,14 @@ SAFE_ZONE_RIGHT = 925
 SAFE_ZONE_TOP = 140
 SAFE_ZONE_BOTTOM = 1710
 
-EmployeeId = Literal["director", "sound_booth", "animator", "horror_mixer", "qa_inspector"]
+EmployeeId = Literal[
+    "director",
+    "asset_artist",
+    "sound_booth",
+    "animator",
+    "horror_mixer",
+    "qa_inspector",
+]
 EmployeeStatus = Literal["idle", "working", "done", "error"]
 DeliveryStyle = Literal["baritone", "urgent", "whisper"]
 ExpressionType = Literal["neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"]
@@ -371,3 +378,42 @@ class GDriveSettings(BaseModel):
     mode: Literal["folder", "oauth_api"] = "oauth_api"
     local_sync_folder: str = ""
     drive_folder_id: str = ""
+
+
+_AB_AUTO_RE = re.compile(
+    r"(?i)\bnow(?:\s+you)?\s+decide\s*:\s*([^,.;!?]+?)\s*,?\s+or\s+([^.!?]+)"
+)
+_TRIGGER_SKIP = {
+    "the", "a", "an", "and", "or", "for", "into", "your", "out", "inside",
+    "to", "in", "on", "at", "back", "down", "up", "now", "with", "from",
+}
+
+
+def _first_trigger_word(phrase: str, fallback: str) -> str:
+    for raw in phrase.split():
+        clean = re.sub(r"[^a-zA-Z]", "", raw).lower()
+        if len(clean) >= 3 and clean not in _TRIGGER_SKIP:
+            return clean
+    return fallback
+
+
+def resolve_ending_choice(scene: SceneSpec, is_last_scene: bool) -> EndingChoiceSpec:
+    """Return explicit ending_choice or auto-detect A/B dilemma on the final scene."""
+    if scene.ending_choice.enabled:
+        return scene.ending_choice
+    if is_last_scene and scene.dialogue:
+        text = scene.dialogue[-1].text
+        m = _AB_AUTO_RE.search(text)
+        if m:
+            opt_a = m.group(1).strip()
+            opt_b = m.group(2).strip()
+            return EndingChoiceSpec(
+                enabled=True,
+                option_a_label=f"[A] {opt_a.upper()[:30]}",
+                option_b_label=f"[B] {opt_b.upper()[:30]}",
+                cta_text="COMMENT A OR B",
+                option_a_trigger_word=_first_trigger_word(opt_a, "salt"),
+                option_b_trigger_word=_first_trigger_word(opt_b, "sprint"),
+                sting_tail_sec=1.20,
+            )
+    return scene.ending_choice
