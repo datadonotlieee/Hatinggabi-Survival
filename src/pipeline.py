@@ -50,6 +50,7 @@ from src.schema import (
     SceneAudioPlan,
     SceneRenderTelemetry,
     SceneSpec,
+    prompt_art_filename,
     sanitize_episode_stem,
 )
 from src.seed_demo_assets import ensure_demo_assets
@@ -63,7 +64,7 @@ EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
     "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v3.1-horror-engine-v2-fast"
+RENDER_CACHE_VERSION = "v3.5-graphic-novel-25d"
 
 
 def _emit(
@@ -110,6 +111,9 @@ def _compute_scene_hash(
     file_sigs: list[str] = [_file_sig(assets_dir / "bg" / scene.background)]
     if scene.video_override:
         file_sigs.append(_file_sig(assets_dir / scene.video_override))
+    for pr in (scene.image_prompt, scene.ending_choice.panel_a_prompt, scene.ending_choice.panel_b_prompt):
+        if pr and pr.strip():
+            file_sigs.append(_file_sig(assets_dir / "generated" / prompt_art_filename(pr)))
 
     payload = {
         "cache_ver": RENDER_CACHE_VERSION,

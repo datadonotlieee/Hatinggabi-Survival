@@ -26,8 +26,8 @@ from PIL import Image, ImageDraw
 from src.schema import EyeTarget, ExpressionType, PropType
 
 OUTLINE = (10, 12, 18, 255)
-HUMAN_W, HUMAN_H = 580, 860
-MONSTER_W, MONSTER_H = 760, 920
+HUMAN_W, HUMAN_H = 580, 980
+MONSTER_W, MONSTER_H = 760, 1040
 
 _GLOW_CACHE: dict[tuple[int, tuple[int, int, int], int], Image.Image] = {}
 
@@ -218,25 +218,34 @@ _SURVIVOR_PALETTES = [
 ]
 
 
+_MALE_PALETTES = [
+    ((36, 62, 94, 255), (21, 38, 60, 255), (242, 178, 72, 255)),   # midnight-navy
+    ((53, 79, 62, 255), (34, 52, 40, 255), (242, 198, 102, 255)),  # olive-drab
+    ((110, 68, 39, 255), (72, 44, 26, 255), (245, 178, 72, 255)),  # rust-tan
+    ((46, 55, 68, 255), (30, 36, 46, 255), (124, 232, 255, 255)),  # charcoal-slate
+]
+_FEMALE_PALETTES = [
+    ((122, 46, 62, 255), (78, 28, 40, 255), (228, 186, 120, 255)),  # deep-maroon
+    ((34, 80, 94, 255), (20, 52, 62, 255), (124, 232, 255, 255)),   # teal-indigo
+    ((74, 46, 86, 255), (48, 30, 58, 255), (242, 186, 128, 255)),   # plum-noir
+    ((36, 75, 62, 255), (22, 48, 40, 255), (242, 198, 102, 255)),   # forest-emerald
+]
+
+
 def _human_palette_for_id(char_id: str) -> tuple[bool, tuple, tuple, tuple, tuple, tuple, tuple, tuple, tuple]:
     cid = char_id.lower().strip()
     if cid == "juan":
-        return (
-            False,
-            (36, 62, 94, 255), (21, 38, 60, 255), (22, 26, 36, 255),
-            (242, 178, 72, 255), (206, 158, 122, 255), (164, 118, 86, 255),
-            (20, 19, 25, 255), (124, 232, 255, 92),
-        )
+        return (False, *_MALE_PALETTES[0][:2], (22, 26, 36, 255), _MALE_PALETTES[0][2], (206, 158, 122, 255), (164, 118, 86, 255), (20, 19, 25, 255), (124, 232, 255, 92))
+    if cid == "pedro":
+        return (False, *_MALE_PALETTES[1][:2], (24, 28, 34, 255), _MALE_PALETTES[1][2], (196, 146, 112, 255), (154, 110, 80, 255), (24, 20, 20, 255), (242, 198, 102, 92))
     if cid == "maria":
-        return (
-            True,
-            (122, 46, 62, 255), (78, 28, 40, 255), (28, 34, 48, 255),
-            (228, 186, 120, 255), (216, 170, 138, 255), (172, 128, 98, 255),
-            (28, 20, 24, 255), (255, 196, 128, 96),
-        )
+        return (True, *_FEMALE_PALETTES[0][:2], (28, 34, 48, 255), _FEMALE_PALETTES[0][2], (216, 170, 138, 255), (172, 128, 98, 255), (28, 20, 24, 255), (255, 196, 128, 96))
+    if cid == "clara":
+        return (True, *_FEMALE_PALETTES[1][:2], (22, 28, 38, 255), _FEMALE_PALETTES[1][2], (218, 172, 140, 255), (174, 130, 100, 255), (22, 18, 24, 255), (124, 232, 255, 96))
     is_fem = cid in _FEMALE_SURVIVORS or (cid.endswith(("a", "ia", "na", "ra")) and cid not in ("joshua", "kuya"))
     hval = sum((i + 1) * ord(ch) for i, ch in enumerate(cid))
-    coat, coat_dark, accent = _SURVIVOR_PALETTES[hval % len(_SURVIVOR_PALETTES)]
+    pool = _FEMALE_PALETTES if is_fem else _MALE_PALETTES
+    coat, coat_dark, accent = pool[hval % len(pool)]
     skin_tone = [(208, 160, 124, 255), (218, 172, 140, 255), (192, 142, 108, 255)][hval % 3]
     skin_sh = (max(0, skin_tone[0] - 42), max(0, skin_tone[1] - 40), max(0, skin_tone[2] - 36), 255)
     hair_col = [(20, 18, 24, 255), (30, 22, 22, 255), (24, 24, 30, 255)][hval % 3]
@@ -325,18 +334,30 @@ def _render_human_rig(
         l_el, l_ha = (cx - 160, torso_top + 168), (cx - 144, torso_top + 306)
         r_el, r_ha = (cx + 160, torso_top + 168), (cx + 144, torso_top + 306)
 
+    # Grounded contact shadow + dark trousers + boots (fixes floating waist-cut!)
+    draw.ellipse((cx - 138, 926, cx + 138, 968), fill=(4, 6, 12, 142))
+    pants_col = (20, 24, 34, 255)
+    boot_col = (14, 16, 22, 255)
+    _draw_capsule(draw, (cx - 56, 780), (cx - 60, 926), 56, pants_col, outline_w=6)
+    _draw_capsule(draw, (cx + 56, 780), (cx + 60, 926), 56, pants_col, outline_w=6)
+    draw.rounded_rectangle((cx - 98, 916, cx - 24, 956), radius=14, fill=boot_col, outline=OUTLINE, width=6)
+    draw.rounded_rectangle((cx + 24, 916, cx + 98, 956), radius=14, fill=boot_col, outline=OUTLINE, width=6)
+
     # Back/left arm behind torso rim (seamless 2-pass bent sleeve)
     _draw_bent_arm(draw, sh_l, l_el, l_ha, 54, 44, coat_dark, outline_w=6)
     draw.ellipse((l_ha[0] - 24, l_ha[1] - 22, l_ha[0] + 24, l_ha[1] + 22), fill=skin, outline=OUTLINE, width=6)
 
-    # Tapered grounded torso + widened shoulders (zero ball-joint shoulder circles!)
+    # Tapered grounded torso ending naturally at jacket hem (y=812) with center vent
     torso_poly = [
         (cx - 134, torso_top + 24),
         (cx - 72, torso_top - 4),
         (cx + 72, torso_top - 4),
         (cx + 134, torso_top + 24),
-        (cx + 142, 854),
-        (cx - 142, 854),
+        (cx + 138, 814),
+        (cx + 10, 814),
+        (cx, 796),
+        (cx - 10, 814),
+        (cx - 138, 814),
     ]
     draw.polygon(torso_poly, fill=coat, outline=OUTLINE, width=8)
 
@@ -344,7 +365,7 @@ def _render_human_rig(
     draw.polygon([(cx - 56, torso_top - 2), (cx, torso_top + 132), (cx + 56, torso_top - 2)], fill=inner_shirt, outline=OUTLINE, width=6)
     draw.polygon([(cx - 58, torso_top - 4), (cx - 102, torso_top + 96), (cx - 28, torso_top + 138), (cx, torso_top + 132)], fill=coat_dark, outline=OUTLINE, width=5)
     draw.polygon([(cx + 58, torso_top - 4), (cx + 102, torso_top + 96), (cx + 28, torso_top + 138), (cx, torso_top + 132)], fill=coat_dark, outline=OUTLINE, width=5)
-    draw.line((cx, torso_top + 132, cx, 852), fill=OUTLINE, width=7)
+    draw.line((cx, torso_top + 132, cx, 796), fill=OUTLINE, width=7)
 
     if not is_female:
         # Provincial rain jacket chest pocket & shoulder strap
@@ -353,9 +374,9 @@ def _render_human_rig(
         # Subtle zipper tab
         draw.rounded_rectangle((cx + 8, torso_top + 160, cx + 24, torso_top + 190), radius=4, fill=accent, outline=OUTLINE, width=3)
     else:
-        # Maria cardigan buttons & hem seam
-        for bi in range(4):
-            by = torso_top + 178 + bi * 74
+        # Cardigan buttons & hem seam (3 buttons stay cleanly above jacket hem vent!)
+        for bi in range(3):
+            by = torso_top + 178 + bi * 66
             draw.ellipse((cx - 9, by - 9, cx + 9, by + 9), fill=coat_dark, outline=OUTLINE, width=4)
         draw.line((cx - 104, torso_top + 290, cx - 36, torso_top + 290), fill=coat_dark, width=6)
         draw.line((cx + 36, torso_top + 290, cx + 104, torso_top + 290), fill=coat_dark, width=6)
@@ -757,49 +778,108 @@ def _render_white_lady_rig(mouth_amp: float, time_sec: float) -> Image.Image:
 
 
 def _render_tikbalang_rig(mouth_amp: float, time_sec: float) -> Image.Image:
-    """Towering horse-headed Tikbalang silhouette with burning crimson eyes & gaunt clawed arms."""
+    """Towering muscular Tikbalang: backward-jointed digitigrade legs + hooves + wild mane + crimson trails."""
     w, h = MONSTER_W, MONSTER_H
     cx = w * 0.5
     sway = math.sin(time_sec * 1.9) * 8.0
+    breath = math.sin(time_sec * 2.4) * 5.0
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
-    body = (18, 14, 22, 252)
+    body = (16, 12, 20, 252)
+    muscle = (28, 22, 34, 255)
     outline = (6, 4, 10, 255)
-    # Long hunched arms
+
+    # Ground contact shadow
+    draw.ellipse((cx - 180, 976, cx + 180, 1026), fill=(4, 4, 8, 165))
+
+    # Backward-jointed digitigrade equine legs + cloven hooves
     for side in (-1, 1):
-        _draw_bent_arm(
-            draw, (cx + side * 124, 270), (cx + side * 196, 470 + side * sway * 0.5),
-            (cx + side * 174, 710 + side * sway), 54, 40, body, outline_w=6, outline=outline,
+        hip = (cx + side * 66, 680)
+        hock = (cx + side * 116, 848)
+        hoof = (cx + side * 80, 992)
+        _draw_bent_arm(draw, hip, hock, hoof, 68, 42, body, outline_w=6, outline=outline)
+        draw.polygon(
+            [(hoof[0] - 24, hoof[1] - 12), (hoof[0] + 24, hoof[1] - 12), (hoof[0] + 28, hoof[1] + 24), (hoof[0] + 2, hoof[1] + 24), (hoof[0], hoof[1] + 8), (hoof[0] - 2, hoof[1] + 24), (hoof[0] - 28, hoof[1] + 24)],
+            fill=(42, 38, 46, 255),
+            outline=outline,
+            width=4,
         )
-        for ci in (-0.35, 0.0, 0.35):
-            ang = math.pi * 0.5 + side * (-0.15 + ci)
-            draw.line((cx + side * 174, 710 + side * sway, cx + side * 174 + math.cos(ang) * 44, 710 + side * sway + math.sin(ang) * 48), fill=(182, 168, 178, 235), width=6)
-    # Broad hunched torso
-    draw.polygon([(cx - 148, 260), (cx + 148, 260), (cx + 108, 860), (cx - 108, 860)], fill=body, outline=outline, width=7)
-    # Spiky ragged dark mane down neck
-    for mi in range(7):
-        my = 110 + mi * 26
-        draw.polygon([(cx - 64, my), (cx - 118 - (mi % 2) * 18, my + 12), (cx - 58, my + 28)], fill=(12, 8, 16, 255))
-        draw.polygon([(cx + 64, my), (cx + 118 + (mi % 2) * 18, my + 12), (cx + 58, my + 28)], fill=(12, 8, 16, 255))
-    # Tall pointed equine ears
-    draw.polygon([(cx - 72, 146), (cx - 108, 28), (cx - 32, 118)], fill=body, outline=outline, width=6)
-    draw.polygon([(cx + 72, 146), (cx + 108, 28), (cx + 32, 118)], fill=body, outline=outline, width=6)
-    # Elongated equine skull / snout
-    draw.polygon([(cx - 72, 128), (cx + 72, 128), (cx + 54, 294), (cx + 38, 344), (cx - 38, 344), (cx - 54, 294)], fill=(28, 22, 34, 255), outline=outline, width=6)
-    # Burning crimson eyes
-    eye_sp = _get_radial_glow(30, (230, 57, 70), 175)
-    for ex in (cx - 36, cx + 36):
-        img.alpha_composite(eye_sp, (int(ex - 30), int(188 - 30)))
+
+    # Long gaunt clawed arms reaching low past knees
+    for side in (-1, 1):
+        sh = (cx + side * 158, 274 + breath)
+        el = (cx + side * 224, 492 + side * sway * 0.5)
+        wr = (cx + side * 194, 742 + side * sway)
+        _draw_bent_arm(draw, sh, el, wr, 52, 36, body, outline_w=6, outline=outline)
+        for ci, c_ang in enumerate((-0.38, 0.0, 0.38)):
+            ang = math.pi * 0.5 + side * (-0.18 + c_ang)
+            clen = 62 - abs(ci - 1) * 6
+            px_n, py_n = -math.sin(ang), math.cos(ang)
+            tx = wr[0] + math.cos(ang) * clen
+            ty = wr[1] + math.sin(ang) * clen
+            draw.polygon([(wr[0] + px_n * 7, wr[1] + py_n * 7), (wr[0] - px_n * 7, wr[1] - py_n * 7), (tx, ty)], fill=(76, 66, 80, 255), outline=outline, width=3)
+
+    # Tapered muscular V-torso (NO boxy rectangle!)
+    draw.polygon(
+        [
+            (cx - 178, 258 + breath),
+            (cx - 90, 212 + breath),
+            (cx + 90, 212 + breath),
+            (cx + 178, 258 + breath),
+            (cx + 126, 490 + breath * 0.5),
+            (cx + 78, 690),
+            (cx - 78, 690),
+            (cx - 126, 490 + breath * 0.5),
+        ],
+        fill=body,
+        outline=outline,
+        width=7,
+    )
+    for ry in (368, 424, 476):
+        draw.arc((cx - 88, ry + breath, cx + 88, ry + 36 + breath), start=22, end=158, fill=muscle, width=5)
+
+    # Wild windblown dark mane spines
+    for mi in range(8):
+        my = 96 + mi * 28 + breath * 0.6
+        msw = math.sin(time_sec * 3.1 + mi) * 8.0
+        draw.polygon([(cx - 60, my), (cx - 148 - (mi % 2) * 28 + msw, my + 12), (cx - 56, my + 32)], fill=(10, 6, 14, 255))
+        draw.polygon([(cx + 60, my), (cx + 148 + (mi % 2) * 28 + msw, my + 12), (cx + 56, my + 32)], fill=(10, 6, 14, 255))
+
+    # Tall pointed equine ears & horned crest silhouette
+    draw.polygon([(cx - 72, 140 + breath), (cx - 122, 14 + breath), (cx - 28, 108 + breath)], fill=body, outline=outline, width=6)
+    draw.polygon([(cx + 72, 140 + breath), (cx + 122, 14 + breath), (cx + 28, 108 + breath)], fill=body, outline=outline, width=6)
+
+    # Elongated equine skull / angular muzzle with flared nostrils & bared fangs
+    draw.polygon(
+        [
+            (cx - 80, 124 + breath),
+            (cx + 80, 124 + breath),
+            (cx + 68, 258 + breath),
+            (cx + 46, 366 + breath),
+            (cx, 382 + breath),
+            (cx - 46, 366 + breath),
+            (cx - 68, 258 + breath),
+        ],
+        fill=(26, 20, 32, 255),
+        outline=outline,
+        width=6,
+    )
+    # Searing crimson eye trails
+    eye_sp = _get_radial_glow(36, (230, 57, 70), 185)
+    for ex in (cx - 38, cx + 38):
+        img.alpha_composite(eye_sp, (int(ex - 36), int(186 + breath - 36)))
     draw = ImageDraw.Draw(img, "RGBA")
-    for ex in (cx - 36, cx + 36):
-        draw.ellipse((ex - 11, 180, ex + 11, 198), fill=(255, 230, 109, 255))
-    # Snout jaw / fangs
-    if mouth_amp > 0.2:
-        draw.polygon([(cx - 28, 292), (cx + 28, 292), (cx + 22, 336), (cx - 22, 336)], fill=(64, 12, 18, 255))
-    else:
-        draw.line((cx - 28, 306, cx + 28, 306), fill=(116, 30, 42, 240), width=5)
-    draw.ellipse((cx - 18, 314, cx - 8, 324), fill=(8, 6, 12, 255))
-    draw.ellipse((cx + 8, 314, cx + 18, 324), fill=(8, 6, 12, 255))
+    for side, ex in ((-1, cx - 38), (1, cx + 38)):
+        draw.polygon([(ex, 178 + breath), (ex + side * 44, 166 + breath + sway), (ex + side * 12, 192 + breath)], fill=(230, 57, 70, 130))
+        draw.ellipse((ex - 11, 178 + breath, ex + 11, 196 + breath), fill=(255, 230, 109, 255))
+
+    # Flared nostrils + parted fanged jaws
+    jaw_open = 36 if mouth_amp > 0.15 else 18
+    draw.polygon([(cx - 32, 316 + breath), (cx + 32, 316 + breath), (cx + 22, 316 + jaw_open + breath), (cx - 22, 316 + jaw_open + breath)], fill=(58, 10, 18, 255), outline=outline, width=4)
+    for fx in (cx - 18, cx - 6, cx + 6, cx + 18):
+        draw.polygon([(fx - 4, 316 + breath), (fx + 4, 316 + breath), (fx, 330 + breath)], fill=(232, 224, 214, 255))
+    draw.ellipse((cx - 22, 294 + breath, cx - 10, 306 + breath), fill=(8, 6, 12, 255))
+    draw.ellipse((cx + 10, 294 + breath, cx + 22, 306 + breath), fill=(8, 6, 12, 255))
     return img
 
 

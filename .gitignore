@@ -20,6 +20,8 @@ assets/voices/*.bin
 .gdrive_token.json
 gdrive_client_secret.json
 studio_settings.json
+studio_ai_settings.json
+assets/generated/
 
 # OS metadata
 .DS_Store

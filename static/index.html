@@ -60,6 +60,7 @@
       <div class="sidebar-inner">
         <nav class="side-tabs" role="tablist">
           <button type="button" class="side-tab is-active" data-tab="story">STORY</button>
+          <button type="button" class="side-tab" data-tab="ai">AI</button>
           <button type="button" class="side-tab" data-tab="vault">VAULT<span id="vault-dot" class="vault-dot"></span></button>
           <button type="button" class="side-tab" data-tab="drive">DRIVE</button>
           <button type="button" class="side-tab" data-tab="log">LOG</button>
@@ -118,6 +119,68 @@
               <textarea id="episode-editor" spellcheck="false" aria-label="Compiled Episode JSON"></textarea>
             </div>
           </details>
+        </section>
+
+        <!-- AI ENGINE TAB -->
+        <section class="tab-pane" data-pane="ai">
+          <h2 class="pane-title">Graphic-Novel AI <span id="ai-status-pill" class="gd-badge">OFFLINE</span></h2>
+          <p class="pane-hint">Optional free-tier keys let Asset Artist paint dark graphic-novel 9:16 art &amp; direct shots via LLM. Blank = offline 2.5D Noir fallback. Keys stay local &amp; gitignored.</p>
+          <label class="field">
+            <span>Art Engine Mode</span>
+            <select id="ai-art-mode">
+              <option value="auto_free_ai">Free AI Graphic-Novel + 2.5D Motion</option>
+              <option value="offline_noir">Instant Offline 2.5D Noir Vector</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>LLM Cinematographer</span>
+            <select id="ai-llm-provider">
+              <option value="auto">Auto Free LLM &rarr; Offline Fallback</option>
+              <option value="gemini">Google Gemini Flash (Free)</option>
+              <option value="groq">Groq Llama-3.3-70B (Free)</option>
+              <option value="cloudflare">Cloudflare Workers AI (Free)</option>
+              <option value="offline">Offline Multi-Shot Director</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Image Generator</span>
+            <select id="ai-img-provider">
+              <option value="auto">Auto (CF &rarr; HF &rarr; AI Horde &rarr; Noir)</option>
+              <option value="cloudflare">Cloudflare FLUX.1-schnell (Free Daily)</option>
+              <option value="huggingface">Hugging Face FLUX.1-schnell (Free)</option>
+              <option value="aihorde">AI Horde Community GPU (No Key)</option>
+              <option value="offline">Offline Noir Only</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Gemini API Key <em id="ai-has-gemini"></em></span>
+            <input id="ai-gemini-key" type="password" placeholder="Paste key (blank = keep saved)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Groq API Key <em id="ai-has-groq"></em></span>
+            <input id="ai-groq-key" type="password" placeholder="Paste key (blank = keep saved)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Hugging Face Token (<code>hf_...</code>) <em id="ai-has-hf"></em></span>
+            <input id="ai-hf-token" type="password" placeholder="Paste hf_... token (blank = keep)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Cloudflare Account ID <em id="ai-has-cf"></em></span>
+            <input id="ai-cf-account" type="text" placeholder="Optional CF Account ID" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Cloudflare API Token</span>
+            <input id="ai-cf-token" type="password" placeholder="Paste CF token (blank = keep)" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>AI Horde Key (default anonymous)</span>
+            <input id="ai-horde-key" type="password" placeholder="0000000000 (blank = keep)" autocomplete="off" />
+          </label>
+          <div class="btn-row">
+            <button id="btn-ai-save" class="btn btn-gba-primary" type="button">Save AI Settings</button>
+            <button id="btn-ai-test" class="btn btn-secondary" type="button">Test AI</button>
+          </div>
+          <p id="ai-feedback" class="feedback-line"></p>
         </section>
 
         <!-- VAULT TAB -->

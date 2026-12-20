@@ -497,20 +497,41 @@ def _build_highway_rusted_jeepney(w: int, h: int) -> tuple[Image.Image, Image.Im
         y1 = road_y + 38 + i * 110
         md.polygon([(w * 0.5 - 5 - i, y1), (w * 0.5 + 5 + i, y1), (w * 0.5 + 8 + i * 2, y1 + 52), (w * 0.5 - 8 - i * 2, y1 + 52)], fill=(214, 174, 82, 185))
 
-    # Abandoned rusted Philippine jeepney on road shoulder
-    jx, jy = int(w * 0.14), road_y - 190
-    md.rounded_rectangle((jx, jy + 52, jx + 410, jy + 190), radius=18, fill=(78, 42, 34, 255), outline=OUTLINE, width=7)
-    md.polygon([(jx + 40, jy + 54), (jx + 68, jy), (jx + 390, jy), (jx + 410, jy + 54)], fill=(54, 48, 52, 255), outline=OUTLINE, width=6)
-    # Windshield & passenger window cutouts
-    md.rectangle((jx + 74, jy + 16, jx + 162, jy + 62), fill=(14, 20, 30, 255), outline=OUTLINE, width=5)
-    md.rectangle((jx + 186, jy + 18, jx + 372, jy + 74), fill=(10, 14, 22, 255), outline=OUTLINE, width=5)
-    # Hood & flickering amber headlamp glow
-    md.rounded_rectangle((jx - 62, jy + 100, jx + 18, jy + 174), radius=12, fill=(92, 48, 36, 255), outline=OUTLINE, width=6)
-    md.ellipse((jx + 36, jy + 168, jx + 114, jy + 236), fill=(20, 22, 28, 255), outline=OUTLINE, width=6)
-    md.ellipse((jx + 296, jy + 168, jx + 374, jy + 236), fill=(20, 22, 28, 255), outline=OUTLINE, width=6)
+    # Authentic weathered Philippine jeepney on road shoulder (540px wide, chrome grille, dual lamps, route crown)
+    jx, jy = int(w * 0.08), road_y - 245
+    jw = 540
+    # Roof signboard crown & extended steel roof
+    md.polygon([(jx + 148, jy + 52), (jx + 168, jy - 8), (jx + jw - 22, jy - 8), (jx + jw, jy + 52)], fill=(48, 42, 46, 255), outline=OUTLINE, width=7)
+    md.rounded_rectangle((jx + 184, jy + 6, jx + 310, jy + 32), radius=6, fill=(132, 34, 42, 240), outline=OUTLINE, width=4)
+    # Main lower body + rusted weathering streaks
+    md.rounded_rectangle((jx + 104, jy + 56, jx + jw, jy + 228), radius=14, fill=(78, 42, 34, 255), outline=OUTLINE, width=7)
+    md.line((jx + 114, jy + 150, jx + jw - 10, jy + 150), fill=(156, 166, 178, 175), width=7)  # stainless trim stripe
+    md.line((jx + 114, jy + 164, jx + jw - 10, jy + 164), fill=(96, 106, 118, 140), width=4)
+    for rx in (jx + 195, jx + 310, jx + 425):
+        md.line((rx, jy + 170, rx - 6, jy + 220), fill=(46, 22, 18, 200), width=8)
+    # Open passenger rear cab & vertical steel grab pillars
+    md.rectangle((jx + 266, jy + 58, jx + jw - 16, jy + 128), fill=(10, 14, 22, 255), outline=OUTLINE, width=6)
+    for gx in (jx + 332, jx + 402, jx + 472):
+        md.line((gx, jy + 58, gx, jy + 128), fill=(68, 76, 90, 255), width=6)
+    # Split angled windshield
+    md.rectangle((jx + 156, jy + 58, jx + 246, jy + 128), fill=(16, 24, 38, 255), outline=OUTLINE, width=6)
+    md.line((jx + 200, jy + 58, jx + 200, jy + 128), fill=OUTLINE, width=5)
+    # Iconic long hood + stainless vertical grille slats + bumper
+    md.polygon([(jx + 8, jy + 132), (jx + 156, jy + 118), (jx + 156, jy + 228), (jx + 8, jy + 228)], fill=(86, 46, 36, 255), outline=OUTLINE, width=7)
+    md.rectangle((jx + 8, jy + 148, jx + 56, jy + 210), fill=(46, 52, 62, 255), outline=OUTLINE, width=5)
+    for sx in range(jx + 16, jx + 52, 9):
+        md.line((sx, jy + 150, sx, jy + 208), fill=(176, 188, 204, 210), width=3)
+    md.rounded_rectangle((jx - 14, jy + 210, jx + 74, jy + 236), radius=6, fill=(108, 118, 130, 255), outline=OUTLINE, width=5)
+    # Dual round headlamps (one dead cracked, one flickering dim amber)
+    md.ellipse((jx + 2, jy + 146, jx + 28, jy + 172), fill=(26, 30, 38, 255), outline=OUTLINE, width=4)
+    md.ellipse((jx + 2, jy + 182, jx + 28, jy + 208), fill=(255, 198, 92, 255), outline=OUTLINE, width=4)
+    # Flat dark tires
+    for tx in (jx + 112, jx + 422):
+        md.ellipse((tx - 46, jy + 194, tx + 46, jy + 278), fill=(18, 20, 26, 255), outline=OUTLINE, width=7)
+        md.ellipse((tx - 20, jy + 218, tx + 20, jy + 254), fill=(72, 78, 90, 255), outline=OUTLINE, width=4)
     # Dim flickering amber headlight beam on wet road
     beam = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(beam).polygon([(jx - 60, jy + 132), (0, jy + 20), (0, jy + 320)], fill=(255, 183, 3, 62))
+    ImageDraw.Draw(beam).polygon([(jx + 6, jy + 195), (0, jy + 90), (0, jy + 365)], fill=(255, 183, 3, 66))
     mid = Image.alpha_composite(mid, beam.filter(ImageFilter.GaussianBlur(radius=14)))
 
     fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))

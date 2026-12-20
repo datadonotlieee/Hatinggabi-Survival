@@ -44,6 +44,7 @@ from src.schema import (
     WordTiming,
     format_mmss,
     parse_mmss,
+    prompt_art_filename,
     resolve_ending_choice,
 )
 
@@ -53,8 +54,8 @@ SLOT_X: dict[str, float] = {
     "center": 490.0,
     "right": 698.0,
 }
-GROUND_Y = 1412.0  # Keeps characters strictly in middle third (y = 20%..74%)
-CHAR_TARGET_HEIGHT = 760
+GROUND_Y = 1528.0  # Grounded full-body feet & contact shadow planted firmly on road/floor!
+CHAR_TARGET_HEIGHT = 840
 
 # Exact 9:16 safe-zone HUD coordinates (left=52..right=925, top=140..bottom=1710)
 NIGHT_PILL_BOX = (56, 152, 304, 218)
@@ -569,12 +570,12 @@ def _draw_sleek_caption(
             clean = _clean_word_key(raw_tok)
             is_active = g_idx == active_idx
 
-            if clean in red_set or raw_tok.startswith("*"):
-                fill = COL_CRIMSON
-            elif clean in cyan_set:
+            if clean in cyan_set:
                 fill = COL_CYAN
             elif clean in amber_set:
                 fill = COL_AMBER
+            elif clean in red_set or raw_tok.startswith("*"):
+                fill = COL_CRIMSON
             elif is_whisper:
                 fill = COL_AMBER_HI if is_active else COL_AMBER
             else:
@@ -609,76 +610,102 @@ def _dim_panel(panel: Image.Image, factor: float) -> Image.Image:
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), mode="RGBA")
 
 
-def _draw_ab_panel_a_salt(w: int, h: int, t: float, badge_font: ImageFont.ImageFont, label: str, brightness: float, active: bool) -> Image.Image:
-    img = Image.new("RGBA", (w, h), (12, 18, 30, 255))
-    d = ImageDraw.Draw(img, "RGBA")
-    # Corrugated tin roof cracked gap with crimson glow overhead
-    d.rectangle((0, 0, w, int(h * 0.36)), fill=(22, 26, 38, 255))
-    for rx in range(0, w + 40, 52):
-        d.line((rx, 0, rx - 30, int(h * 0.36)), fill=(10, 12, 18, 220), width=10)
-    d.polygon([(w * 0.28, h * 0.28), (w * 0.72, h * 0.28), (w * 0.92, h), (w * 0.08, h)], fill=(230, 57, 70, 38))
-    d.ellipse((w * 0.30, h * 0.20, w * 0.70, h * 0.36), fill=(18, 32, 60, 255), outline=(230, 57, 70, 230), width=5)
+def _create_radial_vignette(width: int = VIDEO_WIDTH, height: int = VIDEO_HEIGHT, edge_alpha: int = 175) -> Image.Image:
+    yy, xx = np.mgrid[0 : height // 4, 0 : width // 4].astype(np.float32)
+    dx = (xx - width / 8.0) / (width / 8.0)
+    dy = (yy - height / 8.0) / (height / 8.0)
+    r = np.sqrt(dx * dx + dy * dy)
+    alpha = np.clip((r - 0.52) / 0.85, 0.0, 1.0) ** 1.6 * float(edge_alpha)
+    arr = np.zeros((height // 4, width // 4, 4), dtype=np.uint8)
+    arr[:, :, 0], arr[:, :, 1], arr[:, :, 2] = 4, 6, 14
+    arr[:, :, 3] = np.clip(alpha, 0, 255).astype(np.uint8)
+    return Image.fromarray(arr, mode="RGBA").resize((width, height), Image.Resampling.BILINEAR)
 
-    # Survivor silhouette throwing glowing white crystalline salt arc upward
-    sx, sy = w * 0.44, h * 0.94
-    d.ellipse((sx - 38, sy - 230, sx + 38, sy - 150), fill=(18, 26, 40, 255), outline=(124, 232, 255, 190), width=4)
-    d.polygon([(sx - 66, sy - 140), (sx + 66, sy - 140), (sx + 88, sy), (sx - 88, sy)], fill=(24, 42, 64, 255), outline=(124, 232, 255, 160), width=4)
-    d.line((sx + 38, sy - 120, sx + 122, sy - 220), fill=(24, 42, 64, 255), width=28)
-    # Sparkling salt crystals flying into gap
-    for i in range(26):
-        p = ((t * 1.4 + i * 0.13) % 1.0)
-        cx = sx + 122 - p * 115 + math.sin(i * 2.1) * 42
-        cy = sy - 225 - p * 185 + (p - 0.5) ** 2 * 60
-        r = 3 + (i % 3) * 2
-        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(235, 248, 255, int(255 * (1.0 - p * 0.4))))
+
+def _create_shallow_blur_mask(width: int = VIDEO_WIDTH, height: int = VIDEO_HEIGHT) -> Image.Image:
+    yy, xx = np.mgrid[0 : height // 4, 0 : width // 4].astype(np.float32)
+    dx = (xx - width / 8.0) / (width / 8.0)
+    dy = (yy - height / 8.0) / (height / 8.0)
+    r = np.sqrt(dx * dx + dy * dy * 0.85)
+    mask = np.clip((r - 0.45) / 0.72, 0.0, 1.0) ** 1.4 * 255.0
+    return Image.fromarray(mask.astype(np.uint8), mode="L").resize((width, height), Image.Resampling.BILINEAR)
+
+
+def _draw_ab_choice_panel(
+    w: int,
+    h: int,
+    t: float,
+    badge_font: ImageFont.ImageFont,
+    label: str,
+    brightness: float,
+    active: bool,
+    is_option_a: bool,
+    bg_img: Image.Image | None,
+    ai_art_img: Image.Image | None,
+    survivor_id: str,
+) -> Image.Image:
+    """Context-matched Ending A/B choice panel (bespoke AI art OR actual-episode Noir scene!)."""
+    accent = COL_CYAN if is_option_a else COL_AMBER
+    low = label.lower()
+
+    if ai_art_img is not None:
+        # Animate gentle 2.5D zoom/pan on bespoke graphic-novel choice artwork
+        zoom = 1.02 + (0.09 if active else 0.0) * (0.5 + 0.5 * math.sin(t * 1.4))
+        img = _subpixel_box_resize(ai_art_img, zoom, math.sin(t * 1.1) * 18.0, 0.0, out_w=w, out_h=h).convert("RGBA")
+    else:
+        # Offline fallback: actual episode environment + context action visual (NEVER hardcoded salt/roof!)
+        img = bg_img.copy().convert("RGBA") if bg_img is not None else Image.new("RGBA", (w, h), (10, 14, 24, 255))
+        d = ImageDraw.Draw(img, "RGBA")
+        rig_expr = "wide_panic" if active else "dread"
+        if any(k in low for k in ("flip", "shirt")):
+            # Survivor with swirling cyan folklore ward aura
+            rig = render_character_rig(char_id=survivor_id, expression=rig_expr, prop="warning_hand", time_sec=t)
+            for ri in range(3):
+                rr = 95 + ri * 42 + math.sin(t * 4.5 + ri) * 8
+                d.ellipse((w * 0.5 - rr, h * 0.60 - rr * 0.65, w * 0.5 + rr, h * 0.60 + rr * 0.65), outline=(accent[0], accent[1], accent[2], 145 - ri * 32), width=4)
+            th = int(h * 0.88)
+            tw = max(48, int(round(th * rig.width / float(max(1, rig.height)))))
+            img.alpha_composite(rig.resize((tw, th), Image.Resampling.BILINEAR), (int(w * 0.5 - tw * 0.5), int(h - th + 32)))
+        elif any(k in low for k in ("sprint", "run", "bolt", "jeep", "dark", "fog")):
+            # Dynamic flashlight beam cutting across episode background + forward-leaning survivor
+            cone_y = h * 0.54 + math.sin(t * 8.0) * 18.0
+            d.polygon([(w * 0.34, cone_y), (w, h * 0.14), (w, h * 0.94)], fill=(accent[0], accent[1], accent[2], 58))
+            rig = render_character_rig(char_id=survivor_id, expression=rig_expr, prop="flashlight", time_sec=t)
+            th = int(h * 0.86)
+            tw = max(48, int(round(th * rig.width / float(max(1, rig.height)))))
+            bob = abs(math.sin(t * 10.0)) * 12.0
+            img.alpha_composite(rig.resize((tw, th), Image.Resampling.BILINEAR), (int(w * 0.28 - tw * 0.5), int(h - th + 36 - bob)))
+        elif "salt" in low or "gap" in low:
+            rig = render_character_rig(char_id=survivor_id, expression=rig_expr, prop="salt_pouch", time_sec=t)
+            th = int(h * 0.86)
+            tw = max(48, int(round(th * rig.width / float(max(1, rig.height)))))
+            img.alpha_composite(rig.resize((tw, th), Image.Resampling.BILINEAR), (int(w * 0.45 - tw * 0.5), int(h - th + 36)))
+            for i in range(20):
+                p = (t * 1.4 + i * 0.15) % 1.0
+                sx = w * 0.45 + math.sin(i * 2.1) * 90 + 25
+                sy = h * 0.48 - p * 180
+                d.ellipse((sx - 4, sy - 4, sx + 4, sy + 4), fill=(238, 248, 255, int(245 * (1.0 - p * 0.4))))
+        else:
+            rig = render_character_rig(char_id=survivor_id, expression=rig_expr, prop="flashlight", time_sec=t)
+            th = int(h * 0.88)
+            tw = max(48, int(round(th * rig.width / float(max(1, rig.height)))))
+            img.alpha_composite(rig.resize((tw, th), Image.Resampling.BILINEAR), (int(w * 0.5 - tw * 0.5), int(h - th + 30)))
+
+        # Rain streaks across panel
+        for ri in range(22):
+            rx = (ri * 41 + int(t * 320)) % w
+            ry = (ri * 59 + int(t * 520)) % h
+            d.line((rx, ry, rx - 12, ry + 32), fill=(208, 224, 248, 42), width=2)
 
     img = _dim_panel(img, brightness)
     d = ImageDraw.Draw(img, "RGBA")
-    border_col = COL_CYAN if active else (100, 140, 165, 155)
+    border_col = accent if active else (110, 128, 150, 155)
     bw = 8 if active else 4
     d.rounded_rectangle((3, 3, w - 4, h - 4), radius=22, outline=border_col, width=bw)
-    # Pill label
-    d.rounded_rectangle((22, 20, min(w - 22, 22 + len(label) * 19 + 46), 68), radius=14, fill=(8, 22, 34, 232), outline=border_col, width=3)
-    d.text((44, 44), label, font=badge_font, fill=COL_CYAN if active else (188, 220, 235, 220), anchor="lm")
-    return img
-
-
-def _draw_ab_panel_b_sprint(w: int, h: int, t: float, badge_font: ImageFont.ImageFont, label: str, brightness: float, active: bool) -> Image.Image:
-    img = Image.new("RGBA", (w, h), (10, 12, 20, 255))
-    d = ImageDraw.Draw(img, "RGBA")
-    # Dark moonlit banana grove + provincial road perspective
-    d.ellipse((w * 0.72, h * 0.08, w * 0.88, h * 0.32), fill=(195, 212, 245, 78))
-    road_y = int(h * 0.62)
-    d.rectangle((0, road_y, w, h), fill=(14, 16, 24, 255))
-    d.polygon([(w * 0.44, road_y), (w * 0.56, road_y), (w * 0.94, h), (w * 0.06, h)], fill=(20, 24, 34, 255))
-    # Scrolling banana trunk silhouettes
-    for i in range(6):
-        tx = (w - ((i * 190 + t * 220) % (w + 180))) + 40
-        d.rectangle((tx - 16, int(h * 0.14), tx + 16, road_y + 18), fill=(12, 24, 22, 245))
-    # Sweeping golden-amber flashlight cone forward
-    cone_y = h * 0.68 + math.sin(t * 10.0) * 14.0
-    d.polygon([(w * 0.34, cone_y), (w, h * 0.28), (w, h * 0.92)], fill=(255, 183, 3, 54))
-    # Sprinting survivor silhouette leaning forward
-    bob = abs(math.sin(t * 11.0)) * 16.0
-    px, py = w * 0.31, h * 0.88 - bob
-    d.ellipse((px + 10, py - 210, px + 70, py - 150), fill=(18, 22, 32, 255), outline=(255, 183, 3, 190), width=4)
-    d.line((px + 30, py - 144, px - 12, py - 42), fill=(26, 32, 46, 255), width=40)
-    leg_sw = math.sin(t * 11.0) * 48.0
-    d.line((px - 8, py - 44, px - 8 + leg_sw, py + 42), fill=(16, 20, 30, 255), width=22)
-    d.line((px - 8, py - 44, px - 8 - leg_sw, py + 42), fill=(16, 20, 30, 255), width=22)
-    # Rain streaks
-    for ri in range(28):
-        rx = (ri * 37 + int(t * 360)) % w
-        ry = (ri * 53 + int(t * 580)) % h
-        d.line((rx, ry, rx - 14, ry + 34), fill=(210, 225, 250, 48), width=2)
-
-    img = _dim_panel(img, brightness)
-    d = ImageDraw.Draw(img, "RGBA")
-    border_col = COL_AMBER if active else (150, 118, 52, 155)
-    bw = 8 if active else 4
-    d.rounded_rectangle((3, 3, w - 4, h - 4), radius=22, outline=border_col, width=bw)
-    d.rounded_rectangle((22, 20, min(w - 22, 22 + len(label) * 19 + 46), 68), radius=14, fill=(32, 22, 8, 232), outline=border_col, width=3)
-    d.text((44, 44), label, font=badge_font, fill=COL_AMBER if active else (228, 194, 128, 220), anchor="lm")
+    lbl_bg = (8, 22, 34, 232) if is_option_a else (32, 22, 8, 232)
+    pill_w = min(w - 28, int(d.textlength(label, font=badge_font) + 46))
+    d.rounded_rectangle((22, 20, 22 + pill_w, 68), radius=14, fill=lbl_bg, outline=border_col, width=3)
+    d.text((44, 44), label, font=badge_font, fill=accent if active else (210, 220, 232, 220), anchor="lm")
     return img
 
 
@@ -894,6 +921,58 @@ def render_single_scene_silent_mp4(
     )
     killed_dark_overlay = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (4, 8, 22, 162)) if lantern_kill_ev else None
 
+    # v3 Graphic-Novel 2.5D Cinema Art Lookup (deterministic SHA-256 cache under assets/generated/)
+    gen_dir = assets_dir / "generated"
+    ai_art_over: Image.Image | None = None
+    ai_art_blur: Image.Image | None = None
+    shallow_mask: Image.Image | None = None
+    vignette_img = _create_radial_vignette(edge_alpha=185 if scene.focus_mode in ("vignette_pulse", "shallow_closeup") else 130)
+    if scene.image_prompt.strip():
+        cand_art = gen_dir / prompt_art_filename(scene.image_prompt)
+        if cand_art.is_file() and cand_art.stat().st_size > 4000:
+            with Image.open(cand_art) as raw_a:
+                ai_art_over = ImageOps.fit(raw_a.convert("RGB"), (over_w, over_h), Image.Resampling.LANCZOS)
+            if abs(base_dutch) >= 0.1:
+                ai_art_over = ai_art_over.rotate(-base_dutch, Image.Resampling.BILINEAR)
+            if scene.focus_mode in ("rack_focus_in", "shallow_closeup"):
+                ai_art_blur = ai_art_over.filter(ImageFilter.GaussianBlur(radius=8))
+            if scene.focus_mode == "shallow_closeup":
+                shallow_mask = _create_shallow_blur_mask()
+
+    # Bespoke A/B panel art OR episode background preview for offline A/B panels
+    ab_w = AB_TOP_PANEL[2] - AB_TOP_PANEL[0]
+    ab_h = AB_TOP_PANEL[3] - AB_TOP_PANEL[1]
+    ab_ai_a: Image.Image | None = None
+    ab_ai_b: Image.Image | None = None
+    ab_bg_preview: Image.Image | None = None
+    ab_survivor_id = "juan"
+    if eff_ending.enabled:
+        for sc_prev in reversed(script.scenes):
+            for ch_p in sc_prev.characters:
+                if not ch_p.char_id.endswith("_shadow") and ch_p.char_id != "white_lady":
+                    ab_survivor_id = ch_p.char_id
+                    break
+            if ab_survivor_id != "juan":
+                break
+        if eff_ending.panel_a_prompt.strip():
+            pa_p = gen_dir / prompt_art_filename(eff_ending.panel_a_prompt)
+            if pa_p.is_file() and pa_p.stat().st_size > 4000:
+                with Image.open(pa_p) as raw_pa:
+                    ab_ai_a = ImageOps.fit(raw_pa.convert("RGB"), (int(ab_w * 1.15), int(ab_h * 1.15)), Image.Resampling.LANCZOS)
+        if eff_ending.panel_b_prompt.strip():
+            pb_p = gen_dir / prompt_art_filename(eff_ending.panel_b_prompt)
+            if pb_p.is_file() and pb_p.stat().st_size > 4000:
+                with Image.open(pb_p) as raw_pb:
+                    ab_ai_b = ImageOps.fit(raw_pb.convert("RGB"), (int(ab_w * 1.15), int(ab_h * 1.15)), Image.Resampling.LANCZOS)
+        if ab_ai_a is None or ab_ai_b is None:
+            pf_r, pm_r, pfg_r = load_or_build_parallax_planes(scene.background, bg_dir, ab_w, ab_h)
+            ab_bg_preview = pf_r.convert("RGBA")
+            ab_bg_preview.alpha_composite(pm_r, (0, 0))
+            ab_bg_preview.alpha_composite(pfg_r, (0, 0))
+
+    # Quantized character rig pose cache (~2.5x faster CPU offline rendering!)
+    _rig_pose_cache: dict[tuple, Image.Image] = {}
+
     n_frames = plan.frame_count
     frame_timers: list[int] = []
     pipe_error: Exception | None = None
@@ -927,23 +1006,13 @@ def render_single_scene_silent_mp4(
                 a_bright = 0.90 if in_tail else (1.0 if scene_t < b_switch_sec else 0.45)
                 b_bright = 0.90 if in_tail else (1.0 if scene_t >= b_switch_sec else 0.38)
 
-                pa = _draw_ab_panel_a_salt(
-                    AB_TOP_PANEL[2] - AB_TOP_PANEL[0],
-                    AB_TOP_PANEL[3] - AB_TOP_PANEL[1],
-                    scene_t,
-                    badge_font,
-                    eff_ending.option_a_label,
-                    a_bright,
-                    a_active,
+                pa = _draw_ab_choice_panel(
+                    ab_w, ab_h, scene_t, badge_font, eff_ending.option_a_label,
+                    a_bright, a_active, True, ab_bg_preview, ab_ai_a, ab_survivor_id,
                 )
-                pb = _draw_ab_panel_b_sprint(
-                    AB_BOT_PANEL[2] - AB_BOT_PANEL[0],
-                    AB_BOT_PANEL[3] - AB_BOT_PANEL[1],
-                    scene_t,
-                    badge_font,
-                    eff_ending.option_b_label,
-                    b_bright,
-                    b_active,
+                pb = _draw_ab_choice_panel(
+                    ab_w, ab_h, scene_t, badge_font, eff_ending.option_b_label,
+                    b_bright, b_active, False, ab_bg_preview, ab_ai_b, ab_survivor_id,
                 )
                 canvas.alpha_composite(pa, (AB_TOP_PANEL[0], AB_TOP_PANEL[1]))
                 canvas.alpha_composite(pb, (AB_BOT_PANEL[0], AB_BOT_PANEL[1]))
@@ -965,9 +1034,34 @@ def render_single_scene_silent_mp4(
                 if len(raw_buf) == frame_byte_len:
                     last_override_rgb = Image.frombytes("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), raw_buf)
                 canvas = (last_override_rgb.copy() if last_override_rgb is not None else Image.new("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), (8, 12, 20))).convert("RGBA")
-            else:
-                # 2. Fast AVX2 3-Plane Parallax Virtual 2D Camera
+            elif ai_art_over is not None:
+                # 2A. v3 Graphic-Novel 2.5D Cinema Motion (rack focus, vignette pulse, foreground rain/fog!)
                 zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
+                sharp_rgb = _subpixel_box_resize(ai_art_over, zoom, dx, dy)
+                if ai_art_blur is not None:
+                    blur_rgb = _subpixel_box_resize(ai_art_blur, zoom, dx, dy)
+                    if scene.focus_mode == "rack_focus_in" and scene_t < 0.85:
+                        sharp_rgb = Image.blend(blur_rgb, sharp_rgb, min(1.0, scene_t / 0.85))
+                    elif shallow_mask is not None:
+                        sharp_rgb = Image.composite(blur_rgb, sharp_rgb, shallow_mask)
+                canvas = sharp_rgb.convert("RGBA")
+                fg_ix = max(0, min(fg_rgba.width - VIDEO_WIDTH, int(round((fg_rgba.width - VIDEO_WIDTH) * 0.5 + dx * 1.65))))
+                fg_iy = max(0, min(fg_rgba.height - VIDEO_HEIGHT, int(round((fg_rgba.height - VIDEO_HEIGHT) * 0.5 + dy * 1.65))))
+                canvas.alpha_composite(fg_rgba.crop((fg_ix, fg_iy, fg_ix + VIDEO_WIDTH, fg_iy + VIDEO_HEIGHT)), (0, 0))
+                if scene_fog_strip is not None:
+                    scroll_x = int(scene_t * 42.0) % VIDEO_WIDTH
+                    canvas.alpha_composite(scene_fog_strip.crop((scroll_x, 0, scroll_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
+                if scene.lighting.flashlight_sweep and scene_dark_overlay is not None:
+                    shift_x = int(round(math.sin(scene_t * 1.45) * 260.0))
+                    canvas.alpha_composite(scene_dark_overlay.crop((320 - shift_x, 0, 320 - shift_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
+                canvas.alpha_composite(vignette_img, (0, 0))
+                lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), scene.lighting.impact_flash_at_sec, scene_t)
+                canvas = lit_rgb.convert("RGBA")
+            else:
+                # 2B. Fast AVX2 3-Plane Parallax Virtual 2D Camera (Offline 2.5D Noir Vector Fallback)
+                zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
+                if scene.shot_type in ("insert_detail", "pov_dread"):
+                    zoom += 0.06 * progress
                 far_zoom = 1.0 + (zoom - 1.0) * 0.45
 
                 far_frame = _subpixel_box_resize(far_rgb, far_zoom, dx * 0.35, dy * 0.35)
@@ -979,19 +1073,13 @@ def render_single_scene_silent_mp4(
                 canvas = far_frame.convert("RGBA")
                 canvas.alpha_composite(mid_frame, (0, 0))
 
-                # Scripted Event: tin_tear_open BEFORE monster lunge silhouette!
                 if tin_tear_ev is not None:
                     canvas = draw_tin_tear_open_overlay(canvas, scene_t - tin_tear_ev.trigger_sec, VIDEO_WIDTH, VIDEO_HEIGHT)
 
-                # 3. Live Procedural Character Rigging (strictly middle third y=20%..74%!)
                 lantern_killed = lantern_kill_ev is not None and scene_t >= lantern_kill_ev.trigger_sec
-                smoke_alpha = 0.0
-                if lantern_killed and lantern_kill_ev is not None:
-                    dt_kill = scene_t - lantern_kill_ev.trigger_sec
-                    smoke_alpha = max(0.0, 1.0 - dt_kill / 1.4)
+                smoke_alpha = max(0.0, 1.0 - (scene_t - lantern_kill_ev.trigger_sec) / 1.4) if (lantern_killed and lantern_kill_ev is not None) else 0.0
 
                 for char_i, placement in enumerate(scene.characters):
-                    # STRICT LIP-FLAP FIX: mouth moves ONLY for in-universe spoken dialogue!
                     is_in_universe = bool(
                         active_line is not None
                         and not active_line.is_narrator
@@ -999,48 +1087,52 @@ def render_single_scene_silent_mp4(
                     )
                     m_amp = active_amp if is_in_universe else 0.0
                     blink = ((global_frame + char_i * 41) % 103) < 4 and not is_in_universe
+                    prop_use = "lantern_off" if (lantern_killed and placement.prop == "lantern") else placement.prop
 
-                    prop_use = placement.prop
-                    if lantern_killed and placement.prop == "lantern":
-                        prop_use = "lantern_off"
-
-                    rig_img = render_character_rig(
-                        char_id=placement.char_id,
-                        expression=placement.expression,
-                        eye_target=placement.eye_target,
-                        prop=prop_use,
-                        mouth_amp=m_amp,
-                        is_speaking_in_universe=is_in_universe,
-                        blink=blink,
-                        time_sec=global_t + char_i * 0.45,
-                        smoke_alpha=smoke_alpha,
-                    )
-                    if placement.flip_x:
-                        rig_img = ImageOps.mirror(rig_img)
-
-                    base_h = 840 if placement.char_id == "manananggal_shadow" else CHAR_TARGET_HEIGHT
-                    th = max(64, int(round(base_h * placement.scale)))
-                    tw = max(64, int(round(th * (rig_img.width / float(max(1, rig_img.height))))))
-                    rig_scaled = rig_img.resize((tw, th), Image.Resampling.BILINEAR)
+                    # Quantized pose cache (12 Hz motion, 5 mouth buckets) -> ~2.5x faster CPU!
+                    q_t = int((global_t + char_i * 0.45) * 12.0) / 12.0
+                    q_m = round(min(1.0, m_amp) * 4.0) / 4.0 if is_in_universe else 0.0
+                    q_sm = round(smoke_alpha * 4.0) / 4.0
+                    base_h = 940 if placement.char_id.endswith("_shadow") else CHAR_TARGET_HEIGHT
+                    shot_mul = 1.54 if (scene.shot_type == "closeup_emotion" and not placement.char_id.endswith("_shadow")) else (0.84 if scene.shot_type == "establishing_wide" else (1.20 if (scene.shot_type == "low_angle_reveal" and placement.char_id.endswith("_shadow")) else 1.0))
+                    th = max(64, int(round(base_h * placement.scale * shot_mul)))
+                    cache_key = (placement.char_id, placement.expression, placement.eye_target, prop_use, q_m, is_in_universe, blink, q_t, q_sm, placement.flip_x, th)
+                    rig_scaled = _rig_pose_cache.get(cache_key)
+                    if rig_scaled is None:
+                        rig_img = render_character_rig(
+                            char_id=placement.char_id,
+                            expression=placement.expression,
+                            eye_target=placement.eye_target,
+                            prop=prop_use,
+                            mouth_amp=q_m,
+                            is_speaking_in_universe=is_in_universe,
+                            blink=blink,
+                            time_sec=q_t,
+                            smoke_alpha=q_sm,
+                        )
+                        if placement.flip_x:
+                            rig_img = ImageOps.mirror(rig_img)
+                        tw = max(64, int(round(th * (rig_img.width / float(max(1, rig_img.height))))))
+                        rig_scaled = rig_img.resize((tw, th), Image.Resampling.BILINEAR)
+                        if len(_rig_pose_cache) < 48:
+                            _rig_pose_cache[cache_key] = rig_scaled
 
                     cx = SLOT_X.get(placement.position, 490.0) - dx * 0.14
                     if placement.char_id == "manananggal_shadow":
-                        # Hover descending through torn roof gap!
-                        px = int(round(cx - tw * 0.5))
+                        px = int(round(cx - rig_scaled.width * 0.5))
                         py = int(round(270 + (1.0 - progress) * -60 + math.sin(scene_t * 3.0) * 10))
+                    elif scene.shot_type == "closeup_emotion":
+                        px = int(round(cx - rig_scaled.width * 0.5))
+                        py = int(round(1960 - rig_scaled.height))
                     else:
-                        px = int(round(cx - tw * 0.5))
-                        py = int(round(GROUND_Y - th))
+                        px = int(round(cx - rig_scaled.width * 0.5))
+                        py = int(round((1545 if scene.shot_type == "low_angle_reveal" else GROUND_Y) - rig_scaled.height))
                     canvas.alpha_composite(rig_scaled, (px, py))
 
-                # Composite Foreground Depth Plane (beams/leaves/rain passing in FRONT!)
                 canvas.alpha_composite(fg_frame, (0, 0))
-
-                # Scrolling fog + flashlight sweep / lantern_kill blackout
                 if scene_fog_strip is not None:
                     scroll_x = int(scene_t * 38.0) % VIDEO_WIDTH
                     canvas.alpha_composite(scene_fog_strip.crop((scroll_x, 0, scroll_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
-
                 if lantern_killed and killed_dark_overlay is not None:
                     canvas.alpha_composite(killed_dark_overlay, (0, 0))
                 elif scene_dark_overlay is not None:
@@ -1050,12 +1142,10 @@ def render_single_scene_silent_mp4(
                         canvas.alpha_composite(scene_dark_overlay.crop((left, 0, left + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
                     else:
                         canvas.alpha_composite(scene_dark_overlay, (0, 0))
-
-                # Impact RGB flash (only on ~7 frames around hit)
+                canvas.alpha_composite(vignette_img, (0, 0))
                 lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), scene.lighting.impact_flash_at_sec, scene_t)
                 canvas = lit_rgb.convert("RGBA")
 
-                # Recap badges (Choice A vs Choice B sequential cutaway inserts)
                 if recap_a_ev or recap_b_ev:
                     rd = ImageDraw.Draw(canvas, "RGBA")
                     ev = recap_a_ev or recap_b_ev
@@ -1066,12 +1156,25 @@ def render_single_scene_silent_mp4(
                     rd.rounded_rectangle((58, 248, 58 + bw, 298), radius=14, fill=(10, 14, 24, 224), outline=col, width=4)
                     rd.text((58 + bw * 0.5, 273), lbl, font=badge_font, fill=col, anchor="mm")
 
-                # Side-by-side 40%-dimmed comparison split-screen (legacy/recap scenes)
+                # Side-by-side 40%-dimmed comparison split-screen (zero sliced faces!)
                 if recap_panel_a is not None:
-                    live_crop = canvas.crop((280, 340, 700, 1430))
+                    pb_w, pb_h = 420, 1090
+                    pb_far, pb_mid, pb_fg = load_or_build_parallax_planes(scene.background, bg_dir, pb_w, pb_h)
+                    pb_comp = pb_far.convert("RGBA")
+                    pb_comp.alpha_composite(pb_mid, (0, 0))
+                    if scene.characters:
+                        lead_c = scene.characters[0]
+                        pb_rig = render_character_rig(
+                            char_id=lead_c.char_id, expression=lead_c.expression,
+                            eye_target=lead_c.eye_target, prop=lead_c.prop, time_sec=global_t,
+                        )
+                        th_b = 690
+                        tw_b = max(48, int(round(th_b * pb_rig.width / float(max(1, pb_rig.height)))))
+                        pb_comp.alpha_composite(pb_rig.resize((tw_b, th_b), Image.Resampling.BILINEAR), (pb_w // 2 - tw_b // 2, pb_h - th_b - 18))
+                    pb_comp.alpha_composite(pb_fg, (0, 0))
                     split_bg = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (6, 9, 18, 255))
                     split_bg.alpha_composite(recap_panel_a, (58, 340))
-                    split_bg.alpha_composite(live_crop, (496, 340))
+                    split_bg.alpha_composite(pb_comp, (496, 340))
                     sd = ImageDraw.Draw(split_bg, "RGBA")
                     sd.rounded_rectangle((496, 340, 916, 1430), radius=18, outline=COL_AMBER, width=6)
                     sd.rounded_rectangle((510, 354, 902, 398), radius=10, fill=(32, 22, 8, 232), outline=COL_AMBER, width=3)
@@ -1133,6 +1236,11 @@ def render_single_scene_silent_mp4(
             except Exception:
                 pass
         del far_rgb, mid_rgba, fg_rgba
+        _rig_pose_cache.clear()
+        if ai_art_over is not None:
+            del ai_art_over
+        if ai_art_blur is not None:
+            del ai_art_blur
         gc.collect()
 
     if pipe_error is not None or return_code != 0:

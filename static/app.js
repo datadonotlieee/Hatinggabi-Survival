@@ -503,6 +503,89 @@ import { initGbaOffice } from "/static/gba_office.js";
   });
 
   // ------------------------------------------------------------------
+  // AI tab (Free-tier LLM Cinematographer + FLUX / AI Horde Art)
+  // ------------------------------------------------------------------
+  const aiStatusPill = $("#ai-status-pill");
+  const aiArtMode = $("#ai-art-mode");
+  const aiLlmProvider = $("#ai-llm-provider");
+  const aiImgProvider = $("#ai-img-provider");
+  const aiGeminiKey = $("#ai-gemini-key");
+  const aiGroqKey = $("#ai-groq-key");
+  const aiHfToken = $("#ai-hf-token");
+  const aiCfAccount = $("#ai-cf-account");
+  const aiCfToken = $("#ai-cf-token");
+  const aiHordeKey = $("#ai-horde-key");
+  const btnAiSave = $("#btn-ai-save");
+  const btnAiTest = $("#btn-ai-test");
+  const aiFeedback = $("#ai-feedback");
+
+  function setAiFeedback(msg, isErr = false) {
+    if (!aiFeedback) return;
+    aiFeedback.textContent = msg;
+    aiFeedback.className = `feedback-line ${isErr ? "is-err" : "is-ok"}`;
+  }
+
+  async function loadAiStatus() {
+    if (!aiStatusPill) return;
+    try {
+      const s = await (await fetch("/api/ai/status")).json();
+      aiArtMode.value = s.art_mode || "auto_free_ai";
+      aiLlmProvider.value = s.llm_provider || "auto";
+      aiImgProvider.value = s.image_provider || "auto";
+      aiStatusPill.textContent = s.art_mode === "offline_noir" ? "NOIR" : String(s.active_image || "offline").toUpperCase();
+      aiStatusPill.classList.toggle("is-on", s.art_mode !== "offline_noir");
+      $("#ai-has-gemini").textContent = s.has_gemini ? "(saved)" : "";
+      $("#ai-has-groq").textContent = s.has_groq ? "(saved)" : "";
+      $("#ai-has-hf").textContent = s.has_hf ? "(saved)" : "";
+      $("#ai-has-cf").textContent = s.has_cloudflare ? "(saved)" : "";
+    } catch (_) {}
+  }
+
+  if (btnAiSave) {
+    btnAiSave.addEventListener("click", async () => {
+      const res = await fetch("/api/ai/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          art_mode: aiArtMode.value,
+          llm_provider: aiLlmProvider.value,
+          image_provider: aiImgProvider.value,
+          gemini_api_key: aiGeminiKey.value.trim(),
+          groq_api_key: aiGroqKey.value.trim(),
+          hf_token: aiHfToken.value.trim(),
+          cf_account_id: aiCfAccount.value.trim(),
+          cf_api_token: aiCfToken.value.trim(),
+          aihorde_api_key: aiHordeKey.value.trim() || "0000000000",
+        }),
+      });
+      if (res.ok) {
+        const d = await res.json();
+        [aiGeminiKey, aiGroqKey, aiHfToken, aiCfAccount, aiCfToken, aiHordeKey].forEach((el) => { el.value = ""; });
+        setAiFeedback(`Saved! Active LLM: ${d.status.active_llm}, Art: ${d.status.active_image}.`);
+        await loadAiStatus();
+      } else {
+        setAiFeedback("Failed to save AI settings.", true);
+      }
+    });
+  }
+
+  if (btnAiTest) {
+    btnAiTest.addEventListener("click", async () => {
+      btnAiTest.disabled = true;
+      setAiFeedback("Testing free-tier AI providers...");
+      try {
+        const d = await (await fetch("/api/ai/test", { method: "POST" })).json();
+        const summary = Object.entries(d.checks || {}).map(([k, v]) => `${k}: ${v}`).join(" | ");
+        setAiFeedback(summary || "No providers checked.");
+      } catch (_) {
+        setAiFeedback("Provider test failed.", true);
+      } finally {
+        btnAiTest.disabled = false;
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
   // Log tab & health
   // ------------------------------------------------------------------
   btnClearLog.addEventListener("click", () => { studioLog.innerHTML = ""; });
@@ -570,7 +653,7 @@ import { initGbaOffice } from "/static/gba_office.js";
   (async () => {
     tickClock();
     setInterval(tickClock, 1000);
-    await Promise.all([loadHealth(), loadTemplates(), loadEpisodes(), loadExports(), loadGDriveStatus()]);
+    await Promise.all([loadHealth(), loadTemplates(), loadEpisodes(), loadExports(), loadGDriveStatus(), loadAiStatus()]);
     connectSSE();
     setInterval(async () => {
       if (!sse || sse.readyState !== EventSource.OPEN) {

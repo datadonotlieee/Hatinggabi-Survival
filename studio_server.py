@@ -30,6 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from src import STUDIO_NAME, TARGET_FPS, TARGET_HEIGHT, TARGET_WIDTH, __version__
+from src.ai_providers import load_ai_settings, masked_ai_status, save_ai_settings, test_ai_providers
 from src.asset_forger import forge_episode_assets
 from src.audio_engine import detect_tts_backend
 from src.ffmpeg_locator import ensure_ffmpeg_on_path
@@ -44,6 +45,7 @@ from src.gdrive_sync import (
 from src.pipeline import EMPLOYEE_META, run_episode_pipeline
 from src.preflight_qa import run_preflight_qa
 from src.schema import (
+    AISettings,
     EmployeeEvent,
     EmployeeId,
     EpisodeScript,
@@ -408,7 +410,7 @@ async def api_save_episode(script: EpisodeScript) -> dict[str, Any]:
 
 @app.post("/api/preflight")
 async def api_preflight(script: EpisodeScript) -> dict[str, Any]:
-    forge_episode_assets(script, ASSETS_DIR)
+    forge_episode_assets(script, ASSETS_DIR, allow_remote_art=False)
     report = run_preflight_qa(script, ASSETS_DIR)
     state.add_log(
         "info" if report.passed else "error",
@@ -426,7 +428,7 @@ async def api_storyboard_templates() -> list[dict[str, Any]]:
 @app.post("/api/storyboard/compile")
 async def api_storyboard_compile(sub: StoryboardSubmission) -> dict[str, Any]:
     script = compile_storyboard(sub, PROJECT_ROOT)
-    forge_episode_assets(script, ASSETS_DIR)
+    forge_episode_assets(script, ASSETS_DIR, allow_remote_art=False)
     preflight = run_preflight_qa(script, ASSETS_DIR)
     return {
         "stem": sanitize_episode_stem(script.episode_id),
@@ -438,7 +440,7 @@ async def api_storyboard_compile(sub: StoryboardSubmission) -> dict[str, Any]:
 @app.post("/api/storyboard/submit")
 async def api_storyboard_submit(sub: StoryboardSubmission) -> dict[str, Any]:
     script = compile_storyboard(sub, PROJECT_ROOT)
-    forge_episode_assets(script, ASSETS_DIR)
+    forge_episode_assets(script, ASSETS_DIR, allow_remote_art=False)
     preflight = run_preflight_qa(script, ASSETS_DIR)
     if not preflight.passed:
         raise HTTPException(status_code=422, detail=preflight.errors)
@@ -605,3 +607,23 @@ async def api_gdrive_sync_export(stem: str) -> dict[str, Any]:
         except Exception:
             pass
     return {"synced": synced, "url": url, "message": msg}
+
+
+@app.get("/api/ai/status")
+async def api_ai_status() -> dict[str, Any]:
+    return masked_ai_status(PROJECT_ROOT)
+
+
+@app.post("/api/ai/settings")
+async def api_ai_save_settings(settings: AISettings) -> dict[str, Any]:
+    save_ai_settings(PROJECT_ROOT, settings)
+    st = masked_ai_status(PROJECT_ROOT)
+    state.add_log("info", "Asset Artist", f"AI engine updated (mode={st['art_mode']}, llm={st['active_llm']}, img={st['active_image']}).")
+    return {"saved": True, "status": st}
+
+
+@app.post("/api/ai/test")
+async def api_ai_test() -> dict[str, Any]:
+    res = await asyncio.to_thread(test_ai_providers, PROJECT_ROOT)
+    state.add_log("info", "Asset Artist", f"AI provider check: {res['checks']}")
+    return res

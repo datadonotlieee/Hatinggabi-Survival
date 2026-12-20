@@ -11,6 +11,7 @@ Strict Hardware & Product Constraints:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
 from typing import Literal
@@ -40,6 +41,22 @@ DeliveryStyle = Literal["baritone", "urgent", "whisper"]
 ExpressionType = Literal["neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"]
 EyeTarget = Literal["look_camera", "look_up_roof", "look_left", "look_right"]
 PropType = Literal["none", "lantern", "lantern_off", "flashlight", "salt_pouch", "warning_hand"]
+ShotType = Literal[
+    "establishing_wide",
+    "medium_action",
+    "closeup_emotion",
+    "insert_detail",
+    "pov_dread",
+    "low_angle_reveal",
+    "ab_cliffhanger",
+]
+FocusMode = Literal["deep", "rack_focus_in", "shallow_closeup", "vignette_pulse"]
+
+
+def prompt_art_filename(prompt: str) -> str:
+    """Deterministic SHA-256 cached filename for a graphic-novel art prompt."""
+    digest = hashlib.sha256(prompt.strip().encode("utf-8")).hexdigest()[:16]
+    return f"art_{digest}.png"
 
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
@@ -133,6 +150,8 @@ class EndingChoiceSpec(BaseModel):
     option_a_trigger_word: str = Field(default="salt", max_length=32)
     option_b_trigger_word: str = Field(default="sprint", max_length=32)
     sting_tail_sec: float = Field(default=1.20, ge=0.85, le=3.0)
+    panel_a_prompt: str = Field(default="", max_length=600)
+    panel_b_prompt: str = Field(default="", max_length=600)
 
 
 class LightingFX(BaseModel):
@@ -186,6 +205,9 @@ class SceneSpec(BaseModel):
 
     scene_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     background: str = Field(..., pattern=r"^[a-zA-Z0-9_.-]+$")
+    shot_type: ShotType = "medium_action"
+    focus_mode: FocusMode = "deep"
+    image_prompt: str = Field(default="", max_length=700)
     dawn_timer_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     video_override: str | None = Field(default=None, max_length=240)
     ambient_sfx: str | None = Field(default="rain_ambience.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -378,6 +400,21 @@ class GDriveSettings(BaseModel):
     mode: Literal["folder", "oauth_api"] = "oauth_api"
     local_sync_folder: str = ""
     drive_folder_id: str = ""
+
+
+class AISettings(BaseModel):
+    """Optional free-tier AI graphic-novel art & LLM cinematographer config."""
+
+    art_mode: Literal["auto_free_ai", "offline_noir"] = "auto_free_ai"
+    llm_provider: Literal["auto", "gemini", "groq", "cloudflare", "offline"] = "auto"
+    image_provider: Literal["auto", "cloudflare", "huggingface", "aihorde", "offline"] = "auto"
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
+    hf_token: str = ""
+    cf_account_id: str = ""
+    cf_api_token: str = ""
+    aihorde_api_key: str = "0000000000"
+    aihorde_max_wait_sec: int = Field(default=38, ge=10, le=180)
 
 
 _AB_AUTO_RE = re.compile(

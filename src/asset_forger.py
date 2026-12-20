@@ -16,9 +16,10 @@ from typing import Callable
 
 import numpy as np
 
+from src.ai_providers import generate_dark_horror_art, load_ai_settings
 from src.char_rig import export_single_char_sprites
 from src.environments import ensure_single_background_png
-from src.schema import EpisodeScript
+from src.schema import EpisodeScript, prompt_art_filename
 from src.seed_demo_assets import (
     SAMPLE_RATE,
     _bandpass_fft,
@@ -146,18 +147,21 @@ def forge_episode_assets(
     script: EpisodeScript,
     assets_dir: Path,
     on_progress: Callable[[float, str], None] | None = None,
+    allow_remote_art: bool = True,
 ) -> dict[str, list[str]]:
-    """Ensure every BG, rigged character/monster & Foley SFX for `script` exists locally."""
+    """Ensure every BG, rigged character/monster, Foley SFX & optional AI graphic-novel art exists."""
     bg_dir = assets_dir / "bg"
     chars_dir = assets_dir / "chars"
     sfx_dir = assets_dir / "sfx"
-    for d in (bg_dir, chars_dir, sfx_dir):
+    gen_dir = assets_dir / "generated"
+    for d in (bg_dir, chars_dir, sfx_dir, gen_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     # Guarantee baseline horror beds (drone, rain, riser, vote sting) exist once
     ensure_demo_assets(assets_dir.parent, force=False)
 
-    created: dict[str, list[str]] = {"bg": [], "chars": [], "sfx": []}
+    created: dict[str, list[str]] = {"bg": [], "chars": [], "sfx": [], "ai_art": []}
+    ai_settings = load_ai_settings(assets_dir.parent) if allow_remote_art else None
 
     # Collect unique required assets
     bgs: list[str] = []
@@ -184,7 +188,17 @@ def forge_episode_assets(
                 seen_sfx.add(trig.sfx_id)
                 sfxs.append(trig.sfx_id)
 
-    total_items = max(1, len(bgs) + len(chars) + len(sfxs))
+    art_jobs: list[tuple[str, int]] = []
+    seen_art: set[str] = set()
+    if ai_settings and ai_settings.art_mode == "auto_free_ai" and ai_settings.image_provider != "offline":
+        for si, sc in enumerate(script.scenes):
+            for pr in (sc.image_prompt, sc.ending_choice.panel_a_prompt, sc.ending_choice.panel_b_prompt):
+                clean = (pr or "").strip()
+                if clean and clean not in seen_art:
+                    seen_art.add(clean)
+                    art_jobs.append((clean, 1000 + script.night_number * 97 + si * 31 + len(art_jobs)))
+
+    total_items = max(1, len(bgs) + len(chars) + len(sfxs) + len(art_jobs))
     done = 0
 
     for bg_name in bgs:
@@ -220,5 +234,25 @@ def forge_episode_assets(
         done += 1
         if on_progress:
             on_progress(round((done / total_items) * 100.0, 1), msg)
+
+    if ai_settings and art_jobs:
+        for pr, seed in art_jobs:
+            fname = prompt_art_filename(pr)
+            target = gen_dir / fname
+            ok = generate_dark_horror_art(
+                pr,
+                target,
+                ai_settings,
+                seed=seed,
+                on_status=(lambda m: on_progress(round((done / total_items) * 100.0, 1), m)) if on_progress else None,
+            )
+            if ok:
+                created["ai_art"].append(fname)
+                msg = f"Graphic-novel frame ready: {fname}"
+            else:
+                msg = f"AI art skipped -> 2.5D Noir vector fallback"
+            done += 1
+            if on_progress:
+                on_progress(round((done / total_items) * 100.0, 1), msg)
 
     return created

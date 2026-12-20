@@ -191,13 +191,13 @@ def _split_clauses_with_words(text: str) -> list[tuple[list[str], float]]:
         if _ABBREV_END_RE.match(clean) and i < last_i:
             continue
         if clean.endswith(("...", "…")):
-            clauses.append((current, 0.28))
+            clauses.append((current, 0.18))
             current = []
         elif clean.endswith((".", "!", "?")):
-            clauses.append((current, 0.22))
+            clauses.append((current, 0.15))
             current = []
         elif clean.endswith((",", ";", ":", "—")):
-            clauses.append((current, 0.13))
+            clauses.append((current, 0.09))
             current = []
     if current:
         clauses.append((current, 0.0))
@@ -403,7 +403,7 @@ class KokoroLocalEngine:
         out_wav: Path,
     ) -> tuple[float, list[WordTiming]]:
         voice_or_style = self._get_style(delivery, speaker)
-        rate_mul = 0.88 if delivery == "whisper" else (1.06 if delivery == "urgent" else 0.94)
+        rate_mul = 0.94 if delivery == "whisper" else (1.07 if delivery == "urgent" else 1.01)
         effective_speed = max(0.65, min(1.45, speed * rate_mul))
 
         clauses = _split_clauses_with_words(text)

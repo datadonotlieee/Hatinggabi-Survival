@@ -1,6 +1,10 @@
-# hatinggabi-studio Architecture (`v0.2.0` — Unlimited Series Edition)
+# hatinggabi-studio Architecture (`v0.3.0` — Universal 6-Worker 2.5D Graphic-Novel Edition)
 
-`hatinggabi-studio` is a **100% local, free, zero-rate-limit, CPU-only 2D horror Shorts factory** producing `1080×1920 @ 30fps` H.264/AAC MP4 episodes (*Hatinggabi Survival*) with a **Two-Gate QA System**, **scene-level hash caching for unlimited series/long-form scaling**, and a live **"Little Employees"** web dashboard.
+`hatinggabi-studio` is a **100% local-compositing, free, CPU-only horror Shorts factory** producing `1080×1920 @ 30fps` H.264/AAC MP4 episodes (*Hatinggabi Survival*) with **6 "Little Employees"** (`Director → Asset Artist → Sound Booth → 2D Animator → Horror Mixer → QA Inspector`), **optional free-tier AI Dark Graphic-Novel art & LLM Cinematographer**, a **full-body 2.5D Noir offline fallback**, and a **Two-Gate QA System**.
+
+- **Zero GPU / 8 GB RAM Safe:** Never installs PyTorch, CUDA, or local diffusion models. Optional free-tier LLM (`Gemini` / `Groq` / `Cloudflare`) and image APIs (`Cloudflare FLUX.1-schnell` / `Hugging Face Router FLUX.1-schnell` / `AI Horde`) run strictly via Python stdlib `urllib.request`, caching 1080×1920 noir-graded illustrations under `assets/generated/` (gitignored).
+- **2.5D Cinema Motion Engine:** Composites sub-pixel AVX2 parallax camera (`slow_push_in`, `crash_zoom`, `dutch_tilt`, `pan_tilt_up`, `handheld_tremor`, `impact_shakes`), depth-of-field rack focus, shallow close-up blur, breathing horror vignette, scrolling fog/rain, context-matched Ending A/B split-screen, and borderless semantic captions.
+- **Full-Body Grounded Offline Fallback:** `src/char_rig.py` renders full-body survivors (trousers, boots, contact shadows, distinct male/female coat palettes) and Philippine folklore entities (digitigrade hooved Tikbalang, asymmetric winged Manananggal, Kapre, White Lady, Tiyanak, Aswang, Duwende).
 
 ---
 
