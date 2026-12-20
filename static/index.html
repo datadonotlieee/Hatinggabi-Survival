@@ -3,32 +3,32 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hatinggabi Studio — Little Employees Dashboard</title>
+  <title>Hatinggabi Studio v0.2 — Little Employees Horror Factory</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="studio-shell">
-    <!-- TOP HEADER -->
+    <!-- HEADER -->
     <header class="studio-header">
       <div class="brand-block">
         <div class="brand-logo" aria-hidden="true">HG</div>
         <div>
-          <h1>HATINGGABI STUDIO</h1>
-          <p class="subtitle">100% Local &bull; Free &bull; CPU-Only 2D Vertical Video Factory</p>
+          <h1>HATINGGABI STUDIO <span class="ver">v0.2</span></h1>
+          <p class="subtitle">100% Local &bull; Zero Rate Limits &bull; CPU-Only 2D Horror Shorts Factory</p>
         </div>
       </div>
-      <div class="constraint-pills" id="constraint-pills">
+      <div class="constraint-pills">
         <span class="pill pill-cpu">CPU-ONLY i5-1235U</span>
-        <span class="pill pill-pipe">FFMPEG STDIN PIPE</span>
-        <span class="pill pill-whisper">WHISPER TINY.EN INT8</span>
+        <span class="pill pill-kokoro">KOKORO INT8 UNLIMITED</span>
+        <span class="pill pill-pipe">SCENE-CACHED O(1) RAM</span>
         <span class="pill pill-spec">1080&times;1920 @ 30FPS</span>
         <span class="pill pill-local">LOCAL EXPORT ONLY</span>
       </div>
     </header>
 
-    <!-- HEALTH STRIP -->
-    <section class="health-strip" id="health-strip">
-      <span id="health-conn" class="conn-dot conn-wait">Connecting to Studio SSE...</span>
+    <!-- HEALTH & QUEUE STRIP -->
+    <section class="health-strip">
+      <span id="health-conn" class="conn-dot conn-wait">Connecting SSE...</span>
       <span id="health-tts">TTS: checking...</span>
       <span id="health-ffmpeg">FFmpeg: checking...</span>
       <span id="health-ffprobe">FFprobe: checking...</span>
@@ -38,44 +38,43 @@
     <!-- LITTLE EMPLOYEES FACTORY FLOOR -->
     <section class="factory-floor">
       <div class="section-heading">
-        <h2>Little Employees &mdash; Live Factory Floor</h2>
-        <span class="section-meta">Sequential 1-worker execution to protect 8 GB RAM</span>
+        <h2>Little Employees &mdash; Two-Gate Horror Factory Floor</h2>
+        <span class="section-meta">Sequential 1-worker execution protects 8 GB RAM during overnight batches</span>
       </div>
 
       <div class="employees-grid" id="employees-grid">
-        <!-- Populated & updated live via JS + SSE -->
-        <article class="emp-card" data-emp="tala">
+        <article class="emp-card" data-emp="director">
           <div class="desk-lamp"></div>
           <div class="emp-top">
-            <div class="emp-avatar avatar-tala" aria-hidden="true">
+            <div class="emp-avatar" aria-hidden="true">
               <svg viewBox="0 0 64 64">
                 <rect x="14" y="34" width="36" height="24" rx="10" fill="#2d6cdf" />
                 <circle cx="32" cy="24" r="14" fill="#f3c6a5" />
                 <path d="M18 22 C20 8, 44 8, 46 22 Z" fill="#1e2436" />
                 <circle cx="27" cy="24" r="2.5" fill="#111827" />
                 <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <rect x="24" y="42" width="16" height="12" rx="2" fill="#f8fafc" />
-                <line x1="27" y1="46" x2="37" y2="46" stroke="#2d6cdf" stroke-width="2" />
-                <line x1="27" y1="50" x2="35" y2="50" stroke="#94a3b8" stroke-width="2" />
+                <rect x="23" y="42" width="18" height="12" rx="2" fill="#f8fafc" />
+                <line x1="26" y1="46" x2="38" y2="46" stroke="#ef4444" stroke-width="2" />
+                <line x1="26" y1="50" x2="36" y2="50" stroke="#64748b" stroke-width="2" />
               </svg>
             </div>
             <div>
-              <h3>Tala</h3>
-              <p class="emp-role">Script Clerk</p>
+              <h3>Director</h3>
+              <p class="emp-role">Pre-Flight QA &amp; Law 13</p>
             </div>
             <span class="status-badge status-idle">IDLE</span>
           </div>
-          <div class="speech-bubble">Standing by on the studio floor.</div>
+          <div class="speech-bubble">Standing by at desk.</div>
           <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Stage 1/5</span><span class="pct">0%</span></div>
+          <div class="emp-foot"><span>Gate 1 / Desk 1</span><span class="pct">0%</span></div>
         </article>
 
-        <article class="emp-card" data-emp="boses">
+        <article class="emp-card" data-emp="sound_booth">
           <div class="desk-lamp"></div>
           <div class="emp-top">
-            <div class="emp-avatar avatar-boses" aria-hidden="true">
+            <div class="emp-avatar" aria-hidden="true">
               <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#8b3dff" />
+                <rect x="14" y="34" width="36" height="24" rx="10" fill="#7c3aed" />
                 <circle cx="32" cy="24" r="14" fill="#e9b997" />
                 <path d="M18 21 C18 8, 46 8, 46 21" stroke="#0f172a" stroke-width="5" fill="none" />
                 <rect x="14" y="20" width="7" height="11" rx="3" fill="#22d3ee" />
@@ -86,47 +85,47 @@
               </svg>
             </div>
             <div>
-              <h3>Boses</h3>
-              <p class="emp-role">Voice &amp; Whisper Artist</p>
+              <h3>Sound Booth</h3>
+              <p class="emp-role">Kokoro INT8 + DSP</p>
             </div>
             <span class="status-badge status-idle">IDLE</span>
           </div>
-          <div class="speech-bubble">Standing by on the studio floor.</div>
+          <div class="speech-bubble">Standing by at desk.</div>
           <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Stage 2/5</span><span class="pct">0%</span></div>
+          <div class="emp-foot"><span>Desk 2 / 5</span><span class="pct">0%</span></div>
         </article>
 
-        <article class="emp-card" data-emp="guhit">
+        <article class="emp-card" data-emp="animator">
           <div class="desk-lamp"></div>
           <div class="emp-top">
-            <div class="emp-avatar avatar-guhit" aria-hidden="true">
+            <div class="emp-avatar" aria-hidden="true">
               <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#f59e0b" />
+                <rect x="14" y="34" width="36" height="24" rx="10" fill="#d97706" />
                 <circle cx="32" cy="24" r="14" fill="#f2c49e" />
-                <path d="M16 19 C22 7, 42 7, 48 19 Z" fill="#b45309" />
+                <path d="M16 19 C22 7, 42 7, 48 19 Z" fill="#92400e" />
                 <circle cx="27" cy="24" r="2.5" fill="#111827" />
                 <circle cx="37" cy="24" r="2.5" fill="#111827" />
-                <line x1="22" y1="52" x2="42" y2="41" stroke="#1e293b" stroke-width="4" stroke-linecap="round" />
-                <circle cx="43" cy="40" r="3" fill="#fef08a" />
+                <line x1="22" y1="52" x2="42" y2="41" stroke="#0f172a" stroke-width="4" stroke-linecap="round" />
+                <circle cx="43" cy="40" r="3.5" fill="#fef08a" />
               </svg>
             </div>
             <div>
-              <h3>Guhit</h3>
-              <p class="emp-role">2D Pipe Animator</p>
+              <h3>2D Animator</h3>
+              <p class="emp-role">Sub-Pixel Pipe &amp; HUD</p>
             </div>
             <span class="status-badge status-idle">IDLE</span>
           </div>
-          <div class="speech-bubble">Standing by on the studio floor.</div>
+          <div class="speech-bubble">Standing by at desk.</div>
           <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Stage 3/5</span><span class="pct">0%</span></div>
+          <div class="emp-foot"><span>Desk 3 / 5</span><span class="pct">0%</span></div>
         </article>
 
-        <article class="emp-card" data-emp="timpla">
+        <article class="emp-card" data-emp="horror_mixer">
           <div class="desk-lamp"></div>
           <div class="emp-top">
-            <div class="emp-avatar avatar-timpla" aria-hidden="true">
+            <div class="emp-avatar" aria-hidden="true">
               <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#10b981" />
+                <rect x="14" y="34" width="36" height="24" rx="10" fill="#059669" />
                 <circle cx="32" cy="24" r="14" fill="#e6b692" />
                 <path d="M18 22 C19 9, 45 9, 46 22 Z" fill="#1f2937" />
                 <circle cx="27" cy="24" r="2.5" fill="#111827" />
@@ -137,22 +136,22 @@
               </svg>
             </div>
             <div>
-              <h3>Timpla</h3>
-              <p class="emp-role">Foley &amp; Bus Mixer</p>
+              <h3>Horror Mixer</h3>
+              <p class="emp-role">Drone &amp; Silence Cuts</p>
             </div>
             <span class="status-badge status-idle">IDLE</span>
           </div>
-          <div class="speech-bubble">Standing by on the studio floor.</div>
+          <div class="speech-bubble">Standing by at desk.</div>
           <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Stage 4/5</span><span class="pct">0%</span></div>
+          <div class="emp-foot"><span>Desk 4 / 5</span><span class="pct">0%</span></div>
         </article>
 
-        <article class="emp-card" data-emp="bantay">
+        <article class="emp-card" data-emp="qa_inspector">
           <div class="desk-lamp"></div>
           <div class="emp-top">
-            <div class="emp-avatar avatar-bantay" aria-hidden="true">
+            <div class="emp-avatar" aria-hidden="true">
               <svg viewBox="0 0 64 64">
-                <rect x="14" y="34" width="36" height="24" rx="10" fill="#ef4444" />
+                <rect x="14" y="34" width="36" height="24" rx="10" fill="#dc2626" />
                 <circle cx="32" cy="24" r="14" fill="#f0c19d" />
                 <path d="M17 18 C20 6, 44 6, 47 18 Z" fill="#0f172a" />
                 <circle cx="27" cy="24" r="5" fill="none" stroke="#fef08a" stroke-width="2" />
@@ -162,14 +161,14 @@
               </svg>
             </div>
             <div>
-              <h3>Bantay</h3>
-              <p class="emp-role">FFprobe QA Inspector</p>
+              <h3>QA Inspector</h3>
+              <p class="emp-role">Gate 2 Single-Pass QA</p>
             </div>
             <span class="status-badge status-idle">IDLE</span>
           </div>
-          <div class="speech-bubble">Standing by on the studio floor.</div>
+          <div class="speech-bubble">Standing by at desk.</div>
           <div class="progress-track"><div class="progress-fill" style="width: 0%"></div></div>
-          <div class="emp-foot"><span>Stage 5/5</span><span class="pct">0%</span></div>
+          <div class="emp-foot"><span>Gate 2 / Desk 5</span><span class="pct">0%</span></div>
         </article>
       </div>
     </section>
@@ -179,32 +178,38 @@
       <!-- LEFT: EPISODE SCRIPT & DISPATCH -->
       <section class="panel editor-panel">
         <div class="panel-header">
-          <h2>Episode Script &amp; Dispatch</h2>
+          <h2>Episode Script &amp; Unlimited Queue</h2>
           <div class="editor-controls">
             <select id="episode-select" aria-label="Select episode"></select>
-            <button id="btn-seed" class="btn btn-ghost" type="button">Seed Demo Assets</button>
+            <button id="btn-seed" class="btn btn-ghost" type="button">Seed Assets</button>
           </div>
         </div>
         <textarea id="episode-editor" spellcheck="false" aria-label="Episode JSON script"></textarea>
         <div class="editor-actions">
-          <button id="btn-save" class="btn btn-secondary" type="button">Save Episode JSON</button>
-          <button id="btn-render" class="btn btn-primary" type="button">Dispatch Little Employees (Render 1080&times;1920 MP4)</button>
+          <button id="btn-preflight" class="btn btn-secondary" type="button">Run Pre-Flight QA</button>
+          <button id="btn-save" class="btn btn-secondary" type="button">Save JSON</button>
+          <button id="btn-render" class="btn btn-primary" type="button">Render Episode (1080&times;1920)</button>
+          <button id="btn-batch" class="btn btn-danger" type="button">Render All Batch</button>
         </div>
         <p id="editor-feedback" class="feedback-line"></p>
       </section>
 
-      <!-- RIGHT: 9:16 VERTICAL PREVIEW + QA REPORT -->
+      <!-- RIGHT: 9:16 PREVIEW + CONTACT SHEET + TWO-GATE QA -->
       <section class="panel preview-panel">
         <div class="panel-header">
           <h2>Local Export Vault &amp; 9:16 Preview</h2>
-          <select id="export-select" aria-label="Select exported episode"></select>
+          <div class="editor-controls">
+            <select id="export-select" aria-label="Select exported episode"></select>
+            <button id="btn-toggle-sheet" class="btn btn-ghost" type="button">Contact Sheet</button>
+          </div>
         </div>
         <div class="preview-layout">
           <div class="phone-bezel">
             <video id="preview-video" controls playsinline preload="metadata"></video>
+            <img id="preview-sheet" alt="QA contact sheet" />
             <div id="preview-empty" class="preview-empty">No local export selected yet.</div>
           </div>
-          <div class="qa-card" id="qa-card">
+          <div class="qa-card">
             <div class="qa-header">
               <span>qa_report.json</span>
               <span id="qa-verdict" class="status-badge status-idle">NONE</span>
@@ -212,13 +217,13 @@
             <dl id="qa-metrics" class="qa-metrics">
               <div><dt>Local Path</dt><dd>&mdash;</dd></div>
               <div><dt>Resolution</dt><dd>&mdash;</dd></div>
-              <div><dt>Frame Rate</dt><dd>&mdash;</dd></div>
               <div><dt>Codecs</dt><dd>&mdash;</dd></div>
+              <div><dt>Loudness</dt><dd>&mdash;</dd></div>
               <div><dt>A/V Drift</dt><dd>&mdash;</dd></div>
-              <div><dt>Peak Audio</dt><dd>&mdash;</dd></div>
-              <div><dt>File Size</dt><dd>&mdash;</dd></div>
+              <div><dt>Glitches</dt><dd>&mdash;</dd></div>
+              <div><dt>Cache Reuse</dt><dd>&mdash;</dd></div>
               <div><dt>TTS Backend</dt><dd>&mdash;</dd></div>
-              <div><dt>Render Time</dt><dd>&mdash;</dd></div>
+              <div><dt>Size / Time</dt><dd>&mdash;</dd></div>
             </dl>
             <ul id="qa-checks" class="qa-checks"></ul>
           </div>

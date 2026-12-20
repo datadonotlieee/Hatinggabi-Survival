@@ -1,14 +1,17 @@
-"""Memory-safe 2D frame compositor streaming directly to FFmpeg stdin pipe.
+"""Sub-pixel 2D horror renderer streaming rgb24 directly to FFmpeg stdin pipe.
 
 Strict Hardware & Product Constraints:
 1. Target machine: Intel i5-1235U, 8 GB RAM, NO dedicated GPU (CPU-only).
-   Uses Pillow + libx264 `-preset veryfast -threads 4` on CPU only.
-2. Memory safety: NEVER buffers full video frame sequences in RAM. Composites
-   one 1080x1920 `rgb24` frame (~5.93 MB) at a time and writes `frame.tobytes()`
-   directly to FFmpeg's `stdin` pipe. Drains `stderr` in a daemon thread to
-   prevent Windows pipe deadlocks and frees per-scene caches via `gc.collect()`.
-3. Local export ONLY: Writes intermediate silent MP4 strictly inside the
-   episode's temporary `_build/` folder under `./exports/<episode_stem>/`.
+   Uses Pillow `Image.Transform.AFFINE` + NumPy lighting/fog shaders + libx264
+   `-preset veryfast -crf 20 -threads 4`.
+2. Memory safety & unlimited scaling:
+   - Streams ONE single 1080x1920 `rgb24` frame (~5.93 MB) at a time directly to
+     FFmpeg's `stdin` pipe (`stdout=DEVNULL`, daemon `stderr` drain thread).
+   - Supports optional local `video_override` MP4 clips streamed 1 frame at a time.
+   - Renders per-scene silent chunks keyed by SHA-256 hash so re-edits & overnight
+     multi-episode batches reuse unchanged scenes in 0.0s with O(1) RAM.
+3. Local export ONLY: HUD & captions stay inside 9:16 Safe Zones and emit exact
+   pixel `BoundingBoxRecord` telemetry for deterministic QA collision checks.
 """
 
 from __future__ import annotations
@@ -22,9 +25,11 @@ from collections import deque
 from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from src.schema import (
+    BoundingBoxRecord,
     CharacterPlacement,
     EpisodeScript,
     SceneAudioPlan,
@@ -33,17 +38,24 @@ from src.schema import (
     VIDEO_FPS,
     VIDEO_HEIGHT,
     VIDEO_WIDTH,
+    format_mmss,
+    parse_mmss,
 )
 
-OVERSCAN = 1.14
-SLOT_X: dict[str, int] = {
-    "left": 295,
-    "center": 540,
-    "right": 785,
+OVERSCAN = 1.18
+SLOT_X: dict[str, float] = {
+    "left": 270.0,
+    "center": 495.0,
+    "right": 730.0,
 }
-GROUND_Y = 1485
-CHAR_TARGET_HEIGHT = 820
+GROUND_Y = 1495.0
+CHAR_TARGET_HEIGHT = 830
 CAPTION_WORDS_PER_CHUNK = 5
+
+# Exact 9:16 safe-zone HUD coordinates
+NIGHT_PILL_BOX = (56, 152, 304, 218)
+DAWN_PANEL_BOX = (540, 148, 916, 224)
+CAPTION_MAX_BOX = (58, 1390, 916, 1682)
 
 
 def _load_font(size: int) -> ImageFont.ImageFont:
@@ -65,23 +77,73 @@ def _load_font(size: int) -> ImageFont.ImageFont:
         return ImageFont.load_default()
 
 
-def _create_bottom_gradient(width: int = VIDEO_WIDTH, height: int = 640) -> Image.Image:
-    grad = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(grad)
-    for y in range(height):
-        alpha = int(205 * ((y / float(height - 1)) ** 1.65))
-        draw.line((0, y, width, y), fill=(5, 8, 16, alpha))
-    return grad
+def _create_fog_texture(seed: int, width: int = 540, height: int = 960) -> np.ndarray:
+    """Pre-bake a smooth tileable horror fog density map (~2 MB RAM total)."""
+    rng = np.random.default_rng(seed)
+    coarse = (rng.random((12, 18), dtype=np.float32) * 255.0).astype(np.uint8)
+    layer1 = Image.fromarray(coarse).resize((width, height), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(18))
+    mid = (rng.random((26, 40), dtype=np.float32) * 255.0).astype(np.uint8)
+    layer2 = Image.fromarray(mid).resize((width, height), Image.Resampling.BICUBIC).filter(ImageFilter.GaussianBlur(8))
+    a1 = np.asarray(layer1, dtype=np.float32) / 255.0
+    a2 = np.asarray(layer2, dtype=np.float32) / 255.0
+    fog = np.clip(0.65 * a1 + 0.35 * a2, 0.0, 1.0)
+    # Bias fog toward bottom half of vertical frame for eerie ground mist
+    y_bias = np.linspace(0.25, 1.0, height, dtype=np.float32)[:, None]
+    return fog * y_bias
+
+
+def _build_night_pill_2x(night_number: int) -> Image.Image:
+    """2x supersampled top-left solid-red-dot `NIGHT X` pill."""
+    w = NIGHT_PILL_BOX[2] - NIGHT_PILL_BOX[0]
+    h = NIGHT_PILL_BOX[3] - NIGHT_PILL_BOX[1]
+    hi = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(hi)
+    d.rounded_rectangle(
+        (2, 2, w * 2 - 2, h * 2 - 2),
+        radius=h,
+        fill=(10, 13, 22, 218),
+        outline=(255, 71, 87, 175),
+        width=4,
+    )
+    # Solid glowing red recording/danger dot
+    cx, cy = 48, h
+    d.ellipse((cx - 20, cy - 20, cx + 20, cy + 20), fill=(255, 56, 76, 85))
+    d.ellipse((cx - 13, cy - 13, cx + 13, cy + 13), fill=(255, 46, 67, 255))
+    font = _load_font(56)
+    d.text((82, cy + 1), f"NIGHT {night_number}", font=font, fill=(248, 250, 252, 255), anchor="lm")
+    return hi.resize((w, h), Image.Resampling.LANCZOS)
+
+
+def _create_bottom_gradient(width: int = VIDEO_WIDTH, height: int = 620) -> Image.Image:
+    t = np.linspace(0.0, 1.0, height, dtype=np.float32)
+    alpha = (218.0 * (t ** 1.65)).astype(np.uint8)
+    arr = np.zeros((height, width, 4), dtype=np.uint8)
+    arr[:, :, 0] = 5
+    arr[:, :, 1] = 8
+    arr[:, :, 2] = 15
+    arr[:, :, 3] = alpha[:, None]
+    return Image.fromarray(arr)
+
+
+def _create_flashlight_mask(width: int = 540, height: int = 960) -> np.ndarray:
+    """Pre-compute soft conical flashlight falloff mask (half-res for speed)."""
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    # Center cone horizontally; roll horizontally per frame for sweep
+    cx = width * 0.5
+    cy = height * 0.44
+    dx = (xx - cx) / (width * 0.28)
+    dy = (yy - cy) / (height * 0.36)
+    dist2 = dx * dx + dy * dy
+    return np.exp(-dist2 * 1.45).astype(np.float32)
 
 
 def _load_character_states(
     chars_dir: Path,
     placement: CharacterPlacement,
 ) -> dict[str, Image.Image]:
-    """Load & pre-scale the 4 sprite states for one character placement."""
+    """Load and pre-scale 4 expression states for one character."""
     target_h = int(CHAR_TARGET_HEIGHT * placement.scale)
     states: dict[str, Image.Image] = {}
-
     fallback_candidates = [
         chars_dir / f"{placement.char_id}_{placement.expression}_mouth_closed.png",
         chars_dir / f"{placement.char_id}_neutral_mouth_closed.png",
@@ -105,63 +167,229 @@ def _load_character_states(
                     scaled = ImageOps.mirror(scaled)
                 states[state] = scaled
         else:
-            # Minimal procedural silhouette fallback if user forgot to drop sprite PNG
-            placeholder = Image.new("RGBA", (int(target_h * 0.65), target_h), (0, 0, 0, 0))
-            pd = ImageDraw.Draw(placeholder)
-            pw, ph = placeholder.size
-            pd.rounded_rectangle((pw * 0.2, ph * 0.46, pw * 0.8, ph), radius=48, fill=(52, 68, 92, 235))
-            pd.ellipse((pw * 0.26, ph * 0.14, pw * 0.74, ph * 0.48), fill=(195, 160, 132, 240))
-            states[state] = placeholder
-
+            ph = Image.new("RGBA", (int(target_h * 0.65), target_h), (0, 0, 0, 0))
+            pd = ImageDraw.Draw(ph)
+            pw, pht = ph.size
+            pd.rounded_rectangle((pw * 0.2, pht * 0.45, pw * 0.8, pht), radius=48, fill=(28, 34, 48, 240))
+            pd.ellipse((pw * 0.25, pht * 0.14, pw * 0.75, pht * 0.48), fill=(160, 130, 110, 240))
+            states[state] = ph
     return states
 
 
-def _crop_camera_frame(
+def _affine_subpixel_camera(
     bg_overscaled: Image.Image,
     scene: SceneSpec,
     progress: float,
     time_sec: float,
+    out_w: int = VIDEO_WIDTH,
+    out_h: int = VIDEO_HEIGHT,
 ) -> Image.Image:
-    """Compute a fast CPU camera crop/resize from the overscaled background."""
+    """True sub-pixel camera transform via Pillow AFFINE (zero 1px jitter!)."""
     ow, oh = bg_overscaled.size
     effect = scene.camera.effect
-    intensity = max(0.0, min(0.14, scene.camera.intensity))
+    intensity = max(0.0, min(0.24, scene.camera.intensity))
 
-    # Default crop window is full 1080x1920 centered inside overscaled canvas
-    crop_scale = 1.0
+    # Base scale fits overscaled canvas inside output frame with zoom headroom
+    zoom = 1.0 + intensity * 0.35
     dx = 0.0
     dy = 0.0
 
     if effect == "slow_zoom_in":
-        crop_scale = 1.0 + (intensity * 1.4) * (1.0 - progress)
+        zoom = 1.0 + intensity * 1.45 * progress
     elif effect == "slow_zoom_out":
-        crop_scale = 1.0 + (intensity * 1.4) * progress
+        zoom = 1.0 + intensity * 1.45 * (1.0 - progress)
     elif effect == "pan_left":
-        crop_scale = 1.0 + intensity * 0.8
-        dx = (0.5 - progress) * (ow - VIDEO_WIDTH) * 0.65
+        zoom = 1.08 + intensity * 0.5
+        dx = (progress - 0.5) * (ow - out_w) * 0.68
     elif effect == "pan_right":
-        crop_scale = 1.0 + intensity * 0.8
-        dx = (progress - 0.5) * (ow - VIDEO_WIDTH) * 0.65
+        zoom = 1.08 + intensity * 0.5
+        dx = (0.5 - progress) * (ow - out_w) * 0.68
     elif effect == "handheld_tremor":
-        crop_scale = 1.0 + intensity * 0.9
-        amp = 9.0 + intensity * 120.0
-        dx = math.sin(time_sec * 5.7) * amp * 0.65 + math.sin(time_sec * 11.3) * amp * 0.25
-        dy = math.cos(time_sec * 4.3) * amp * 0.55 + math.sin(time_sec * 9.1) * amp * 0.20
-    else:  # static
-        crop_scale = 1.0
+        zoom = 1.08 + intensity * 0.65
+        amp = 7.0 + intensity * 95.0
+        dx = math.sin(time_sec * 5.9) * amp * 0.65 + math.sin(time_sec * 12.1) * amp * 0.25
+        dy = math.cos(time_sec * 4.5) * amp * 0.55 + math.sin(time_sec * 9.7) * amp * 0.20
+    elif effect == "jumpscare_lunge":
+        # Slow creep -> violent exponential lunge in final 28%
+        if progress < 0.72:
+            zoom = 1.0 + (progress / 0.72) * 0.08
+        else:
+            p = (progress - 0.72) / 0.28
+            lunge = p ** 2.6
+            zoom = 1.08 + lunge * (0.28 + intensity * 0.9)
+            dx = math.sin(time_sec * 34.0) * 18.0 * lunge
+            dy = math.cos(time_sec * 29.0) * 14.0 * lunge
+    else:
+        zoom = 1.0
 
-    cw = min(ow, max(VIDEO_WIDTH, int(round(VIDEO_WIDTH * crop_scale))))
-    ch = min(oh, max(VIDEO_HEIGHT, int(round(VIDEO_HEIGHT * crop_scale))))
+    # Impact trauma shake if impact_flash_at_sec just fired
+    flash_t = scene.lighting.impact_flash_at_sec
+    if flash_t is not None and 0.0 <= (time_sec - flash_t) <= 0.35:
+        decay = 1.0 - ((time_sec - flash_t) / 0.35)
+        dx += math.sin(time_sec * 58.0) * 24.0 * decay
+        dy += math.cos(time_sec * 47.0) * 18.0 * decay
 
-    max_x = max(0.0, ow - cw)
-    max_y = max(0.0, oh - ch)
-    left = int(round(max(0.0, min(max_x, (max_x / 2.0) + dx))))
-    top = int(round(max(0.0, min(max_y, (max_y / 2.0) + dy))))
+    # Inverse affine matrix: output (x, y) -> source (sx, sy)
+    inv_scale = (ow / float(out_w)) / max(1.0, zoom)
+    cx_src = ow * 0.5 + dx
+    cy_src = oh * 0.5 + dy
+    cx_out = out_w * 0.5
+    cy_out = out_h * 0.5
+    c_off = cx_src - inv_scale * cx_out
+    f_off = cy_src - inv_scale * cy_out
 
-    cropped = bg_overscaled.crop((left, top, left + cw, top + ch))
-    if cropped.size != (VIDEO_WIDTH, VIDEO_HEIGHT):
-        return cropped.resize((VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR)
-    return cropped
+    return bg_overscaled.transform(
+        (out_w, out_h),
+        Image.Transform.AFFINE,
+        (inv_scale, 0.0, c_off, 0.0, inv_scale, f_off),
+        resample=Image.Resampling.BILINEAR,
+    )
+
+
+def _composite_subpixel_character(
+    canvas: Image.Image,
+    sprite: Image.Image,
+    center_x: float,
+    bottom_y: float,
+    angle_deg: float,
+    scale_x: float,
+    scale_y: float,
+) -> None:
+    """Apply sub-pixel sway + voice-RMS squash/stretch on a tight local patch."""
+    pad = 48
+    local_w = sprite.width + pad * 2
+    local_h = sprite.height + pad * 2
+    cx = sprite.width * 0.5
+    cy = sprite.height * 0.5
+    out_cx = local_w * 0.5
+    out_cy = local_h * 0.5
+
+    rad = math.radians(-angle_deg)
+    cos_a = math.cos(rad)
+    sin_a = math.sin(rad)
+    isx = 1.0 / max(0.5, scale_x)
+    isy = 1.0 / max(0.5, scale_y)
+
+    a = cos_a * isx
+    b = sin_a * isx
+    d = -sin_a * isy
+    e = cos_a * isy
+    c = cx - a * out_cx - b * out_cy
+    f = cy - d * out_cx - e * out_cy
+
+    transformed = sprite.transform(
+        (local_w, local_h),
+        Image.Transform.AFFINE,
+        (a, b, c, d, e, f),
+        resample=Image.Resampling.BILINEAR,
+    )
+    paste_x = int(round(center_x - out_cx))
+    paste_y = int(round(bottom_y - sprite.height - pad))
+    canvas.alpha_composite(transformed, (paste_x, paste_y))
+
+
+def _apply_horror_atmosphere_rgb(
+    frame_rgb: Image.Image,
+    fog_tex: np.ndarray,
+    flashlight_mask: np.ndarray,
+    scene: SceneSpec,
+    time_sec: float,
+) -> Image.Image:
+    """Apply NumPy darkness grade, scrolling fog, flashlight sweep, and RGB impact flash."""
+    lighting = scene.lighting
+    flash_t = lighting.impact_flash_at_sec
+    in_flash = flash_t is not None and 0.0 <= (time_sec - flash_t) <= 0.24
+    need_fx = lighting.darkness_level > 0.02 or lighting.fog_density > 0.02 or lighting.flashlight_sweep or in_flash
+    if not need_fx:
+        return frame_rgb
+
+    arr = np.asarray(frame_rgb, dtype=np.float32)
+
+    # 1. Ambient horror blue-night darkness + optional swinging flashlight beam
+    darkness = lighting.darkness_level
+    if lighting.flashlight_sweep:
+        half_w = flashlight_mask.shape[1]
+        shift_px = int(round(math.sin(time_sec * 1.35) * (half_w * 0.26)))
+        beam_half = np.roll(flashlight_mask, shift_px, axis=1)
+        beam_full = np.asarray(
+            Image.fromarray((beam_half * 255.0).astype(np.uint8)).resize(
+                (VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR
+            ),
+            dtype=np.float32,
+        ) / 255.0
+        base_mult = max(0.22, 1.0 - darkness * 1.15)
+        gain = base_mult + (1.16 - base_mult) * beam_full
+        arr[:, :, 0] *= np.clip(gain * 1.02, 0.0, 1.25)
+        arr[:, :, 1] *= np.clip(gain * 0.99, 0.0, 1.20)
+        arr[:, :, 2] *= np.clip(gain * 0.95 + 0.06 * (1.0 - beam_full), 0.0, 1.15)
+    elif darkness > 0.02:
+        arr[:, :, 0] *= 1.0 - darkness * 0.72
+        arr[:, :, 1] *= 1.0 - darkness * 0.65
+        arr[:, :, 2] *= 1.0 - darkness * 0.42
+
+    # 2. Scrolling ground fog layer (half-res -> fast bilinear upscale)
+    if lighting.fog_density > 0.02:
+        scroll_x = int(time_sec * 18.0) % fog_tex.shape[1]
+        fog_half = np.roll(fog_tex, scroll_x, axis=1)
+        fog_full = np.asarray(
+            Image.fromarray((fog_half * 255.0).astype(np.uint8)).resize(
+                (VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR
+            ),
+            dtype=np.float32,
+        ) / 255.0
+        fog_alpha = (fog_full * lighting.fog_density * 0.62)[:, :, None]
+        fog_tint = np.array([150.0, 174.0, 205.0], dtype=np.float32)[None, None, :]
+        arr = arr * (1.0 - fog_alpha) + fog_tint * fog_alpha
+
+    # 3. 2.5D Procedural Impact Flash + Chromatic Aberration RGB Split
+    if in_flash and flash_t is not None:
+        dt = time_sec - flash_t
+        strength = 1.0 - (dt / 0.24)
+        shift = int(round(14.0 * strength))
+        if shift > 0:
+            arr[:, :, 0] = np.roll(arr[:, :, 0], shift, axis=1)
+            arr[:, :, 2] = np.roll(arr[:, :, 2], -shift, axis=1)
+        if dt < 0.07:
+            # 2-frame stark horror crimson/white strobe
+            flash_tint = np.array([255.0, 68.0, 74.0], dtype=np.float32)[None, None, :]
+            arr = arr * 0.35 + flash_tint * 0.65
+
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+
+
+def _draw_dawn_timer_hud(
+    draw: ImageDraw.ImageDraw,
+    remaining_sec: float,
+    total_start_sec: float,
+    label_font: ImageFont.ImageFont,
+    digit_font: ImageFont.ImageFont,
+) -> None:
+    x1, y1, x2, y2 = DAWN_PANEL_BOX
+    draw.rounded_rectangle(
+        (x1, y1, x2, y2),
+        radius=18,
+        fill=(10, 13, 22, 218),
+        outline=(255, 71, 87, 155),
+        width=3,
+    )
+    draw.text((x1 + 18, y1 + 18), "DAWN IN", font=label_font, fill=(203, 213, 225, 240), anchor="lm")
+    draw.text(
+        (x2 - 18, y1 + 26),
+        format_mmss(remaining_sec),
+        font=digit_font,
+        fill=(255, 209, 102, 255) if remaining_sec > 30 else (255, 71, 87, 255),
+        anchor="rm",
+    )
+    # Shrinking red survival bar
+    bar_x1 = x1 + 18
+    bar_x2 = x2 - 18
+    bar_y1 = y2 - 20
+    bar_y2 = y2 - 10
+    draw.rounded_rectangle((bar_x1, bar_y1, bar_x2, bar_y2), radius=5, fill=(36, 20, 26, 240))
+    frac = max(0.0, min(1.0, remaining_sec / max(1.0, total_start_sec)))
+    fill_x2 = int(round(bar_x1 + (bar_x2 - bar_x1) * frac))
+    if fill_x2 > bar_x1 + 4:
+        draw.rounded_rectangle((bar_x1, bar_y1, fill_x2, bar_y2), radius=5, fill=(255, 58, 76, 255))
 
 
 def _find_active_line(plan: SceneAudioPlan, scene_time_sec: float) -> tuple[SynthesizedLine | None, float]:
@@ -171,18 +399,24 @@ def _find_active_line(plan: SceneAudioPlan, scene_time_sec: float) -> tuple[Synt
     return None, 0.0
 
 
-def _draw_karaoke_caption(
+def _is_red_keyword(raw_word: str, red_set: set[str]) -> bool:
+    if raw_word.startswith("*") or raw_word.endswith("*"):
+        return True
+    cleaned = raw_word.lower().strip(".,!?;:\"'()*—…")
+    return cleaned in red_set
+
+
+def _draw_3color_caption(
     draw: ImageDraw.ImageDraw,
     line: SynthesizedLine,
     rel_sec: float,
     caption_font: ImageFont.ImageFont,
     speaker_font: ImageFont.ImageFont,
     style: str,
-) -> None:
+) -> BoundingBoxRecord | None:
     if not line.words:
-        return
+        return None
 
-    # Find current word index
     active_idx = len(line.words) - 1
     for i, w in enumerate(line.words):
         if rel_sec < w.end:
@@ -193,98 +427,151 @@ def _draw_karaoke_caption(
     chunk_start = chunk_idx * CAPTION_WORDS_PER_CHUNK
     chunk_words = line.words[chunk_start : chunk_start + CAPTION_WORDS_PER_CHUNK]
     if not chunk_words:
-        return
+        return None
 
-    # Measure layout across up to 2 lines cleanly inside 940px safe width
-    max_line_w = 900
+    red_set = {kw.lower().strip(".,!?;:\"'()*") for kw in line.red_keywords if kw.strip()}
+    safe_x1, safe_y1, safe_x2, safe_y2 = CAPTION_MAX_BOX
+    center_x = (safe_x1 + safe_x2) / 2.0
+    max_line_w = (safe_x2 - safe_x1) - 48
     space_w = draw.textlength(" ", font=caption_font)
-    rows: list[list[tuple[int, str, float]]] = [[]]
+
+    rows: list[list[tuple[int, str, str, float]]] = [[]]
     row_w = 0.0
     for offset, wt in enumerate(chunk_words):
         global_i = chunk_start + offset
-        ww = draw.textlength(wt.word, font=caption_font)
+        display = wt.word.strip("*")
+        ww = draw.textlength(display, font=caption_font)
         if rows[-1] and row_w + space_w + ww > max_line_w:
-            rows.append([(global_i, wt.word, ww)])
+            rows.append([(global_i, wt.word, display, ww)])
             row_w = ww
         else:
             if rows[-1]:
                 row_w += space_w
-            rows[-1].append((global_i, wt.word, ww))
+            rows[-1].append((global_i, wt.word, display, ww))
             row_w += ww
 
-    line_height = 68
-    box_h = len(rows) * line_height + 46
-    box_y1 = 1690 - box_h
-    box_y2 = 1690
+    line_h = 64
+    box_h = len(rows) * line_h + 44
+    box_y2 = safe_y2
+    box_y1 = max(safe_y1, box_y2 - box_h)
 
-    if style == "cinematic_box":
-        draw.rounded_rectangle(
-            (66, box_y1, VIDEO_WIDTH - 66, box_y2),
-            radius=24,
-            fill=(8, 12, 22, 205),
-            outline=(255, 209, 102, 140),
-            width=3,
-        )
-    else:
-        draw.rounded_rectangle(
-            (72, box_y1, VIDEO_WIDTH - 72, box_y2),
-            radius=28,
-            fill=(7, 10, 20, 178),
-        )
-
-    # Small speaker pill above caption box
-    speaker_label = line.speaker.upper()
-    sp_w = draw.textlength(speaker_label, font=speaker_font)
-    pill_w = sp_w + 36
-    pill_x = (VIDEO_WIDTH - pill_w) / 2.0
     draw.rounded_rectangle(
-        (pill_x, box_y1 - 42, pill_x + pill_w, box_y1 - 6),
-        radius=16,
-        fill=(255, 209, 102, 235) if line.speaker.lower() == "juan" else (82, 226, 178, 235),
-    )
-    draw.text(
-        (VIDEO_WIDTH / 2.0, box_y1 - 24),
-        speaker_label,
-        font=speaker_font,
-        fill=(12, 16, 26, 255),
-        anchor="mm",
+        (safe_x1, box_y1, safe_x2, box_y2),
+        radius=24,
+        fill=(7, 10, 18, 198),
+        outline=(255, 71, 87, 130) if line.delivery == "whisper" else (255, 255, 255, 45),
+        width=3,
     )
 
-    # Render caption rows with active karaoke highlight
-    y_cursor = box_y1 + 24
+    # Speaker / delivery pill strictly anchored above caption plate
+    pill_label = f"{line.speaker.upper()} • WHISPER" if line.delivery == "whisper" else line.speaker.upper()
+    sp_w = draw.textlength(pill_label, font=speaker_font)
+    pill_w = sp_w + 32
+    pill_x1 = center_x - pill_w / 2.0
+    pill_y1 = box_y1 - 38
+    pill_y2 = box_y1 - 6
+    pill_color = (255, 71, 87, 235) if line.delivery == "whisper" else (255, 209, 102, 235)
+    draw.rounded_rectangle((pill_x1, pill_y1, pill_x1 + pill_w, pill_y2), radius=14, fill=pill_color)
+    draw.text((center_x, (pill_y1 + pill_y2) / 2.0), pill_label, font=speaker_font, fill=(10, 14, 22, 255), anchor="mm")
+
+    y_cur = box_y1 + 22
     for row in rows:
-        total_rw = sum(item[2] for item in row) + space_w * max(0, len(row) - 1)
-        x_cursor = (VIDEO_WIDTH - total_rw) / 2.0
-        for global_i, word_text, ww in row:
+        total_rw = sum(item[3] for item in row) + space_w * max(0, len(row) - 1)
+        x_cur = center_x - total_rw / 2.0
+        for global_i, raw_word, display, ww in row:
             is_active = global_i == active_idx
-            fill = (255, 209, 102, 255) if is_active else (248, 250, 252, 245)
+            is_red = _is_red_keyword(raw_word, red_set)
+            if is_red:
+                fill = (255, 71, 87, 255) if not is_active else (255, 107, 118, 255)
+            elif is_active:
+                fill = (255, 209, 102, 255)
+            else:
+                fill = (248, 250, 252, 245)
+
             draw.text(
-                (x_cursor, y_cursor),
-                word_text,
+                (x_cur, y_cur - (3 if is_active else 0)),
+                display,
                 font=caption_font,
                 fill=fill,
                 stroke_width=4,
-                stroke_fill=(5, 8, 16, 255),
+                stroke_fill=(4, 6, 12, 255),
             )
-            x_cursor += ww + space_w
-        y_cursor += line_height
+            x_cur += ww + space_w
+        y_cur += line_h
+
+    return BoundingBoxRecord(name="caption_box", x1=safe_x1, y1=int(pill_y1), x2=safe_x2, y2=box_y2)
 
 
-def _apply_fade_black(frame_rgb: Image.Image, brightness: float) -> Image.Image:
-    if brightness >= 0.999:
-        return frame_rgb
-    black = Image.new("RGB", frame_rgb.size, (0, 0, 0))
-    return Image.blend(black, frame_rgb, max(0.0, min(1.0, brightness)))
+def _open_video_override_reader(clip_path: Path, ffmpeg_bin: str) -> subprocess.Popen:
+    cmd = [
+        ffmpeg_bin,
+        "-loglevel",
+        "error",
+        "-stream_loop",
+        "-1",
+        "-i",
+        str(clip_path),
+        "-vf",
+        f"scale={VIDEO_WIDTH}:{VIDEO_HEIGHT}:force_original_aspect_ratio=increase,crop={VIDEO_WIDTH}:{VIDEO_HEIGHT},fps={VIDEO_FPS}",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
 
 
-def render_episode_to_silent_mp4(
+def _build_panel_a_frozen_frame(
+    scene: SceneSpec,
+    bg_dir: Path,
+    chars_dir: Path,
+    panel_w: int,
+    panel_h: int,
+) -> Image.Image:
+    """Build desaturated cold-slate frozen reference frame for Split-Screen Panel A."""
+    pa_name = scene.split_screen.panel_a_background or scene.background
+    pa_path = bg_dir / pa_name
+    if pa_path.is_file():
+        with Image.open(pa_path) as raw:
+            base = ImageOps.fit(raw.convert("RGB"), (panel_w, panel_h), Image.Resampling.LANCZOS)
+    else:
+        base = Image.new("RGB", (panel_w, panel_h), (16, 22, 34))
+
+    # Desaturate + cold slate freeze tint
+    arr = np.asarray(base, dtype=np.float32)
+    luma = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2])[:, :, None]
+    frozen = arr * 0.25 + luma * 0.75
+    frozen[:, :, 0] *= 0.68
+    frozen[:, :, 1] *= 0.78
+    frozen[:, :, 2] *= 0.96
+    panel = Image.fromarray(np.clip(frozen, 0, 255).astype(np.uint8)).convert("RGBA")
+
+    if scene.split_screen.panel_a_char_id:
+        states = _load_character_states(
+            chars_dir,
+            CharacterPlacement(char_id=scene.split_screen.panel_a_char_id, position="center", scale=0.72),
+        )
+        sp = states["mouth_closed"]
+        panel.alpha_composite(sp, (int(panel_w / 2 - sp.width / 2), int(panel_h - sp.height + 24)))
+    return panel
+
+
+def render_single_scene_silent_mp4(
     script: EpisodeScript,
-    scene_plans: list[SceneAudioPlan],
+    scene: SceneSpec,
+    plan: SceneAudioPlan,
+    scene_index: int,
+    is_last_scene: bool,
     assets_dir: Path,
     out_mp4_path: Path,
-    on_progress: Callable[[float, str], None] | None = None,
-) -> tuple[Path, int]:
-    """Stream 1080x1920 @ 30fps rgb24 frames directly to FFmpeg stdin pipe."""
+    fog_tex: np.ndarray,
+    flashlight_mask: np.ndarray,
+    night_pill_img: Image.Image,
+    bottom_grad: Image.Image,
+    on_frame_progress: Callable[[int, int], None] | None = None,
+) -> list[BoundingBoxRecord]:
+    """Stream one scene's frames directly to FFmpeg stdin pipe -> cached silent MP4."""
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg executable not found on system PATH.")
@@ -292,10 +579,7 @@ def render_episode_to_silent_mp4(
     out_mp4_path.parent.mkdir(parents=True, exist_ok=True)
     bg_dir = assets_dir / "bg"
     chars_dir = assets_dir / "chars"
-
-    total_frames = sum(p.frame_count for p in scene_plans)
-    if total_frames <= 0:
-        raise ValueError("Episode has zero frames to render.")
+    total_countdown_start = float(parse_mmss(script.dawn_countdown_start))
 
     cmd = [
         ffmpeg_bin,
@@ -315,12 +599,14 @@ def render_episode_to_silent_mp4(
         "-i",
         "-",
         "-an",
+        "-vf",
+        "noise=alls=3:allf=t",
         "-c:v",
         "libx264",
         "-preset",
         "veryfast",
         "-crf",
-        "21",
+        "20",
         "-pix_fmt",
         "yuv420p",
         "-threads",
@@ -329,161 +615,167 @@ def render_episode_to_silent_mp4(
     ]
 
     stderr_tail: deque[str] = deque(maxlen=60)
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        bufsize=0,
-    )
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, bufsize=0)
 
     def _drain_stderr() -> None:
         assert proc.stderr is not None
         try:
-            for raw_line in iter(proc.stderr.readline, b""):
-                text = raw_line.decode("utf-8", errors="replace").strip()
-                if text:
-                    stderr_tail.append(text)
+            for raw in iter(proc.stderr.readline, b""):
+                txt = raw.decode("utf-8", errors="replace").strip()
+                if txt:
+                    stderr_tail.append(txt)
         except Exception:
             pass
 
     stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
     stderr_thread.start()
 
-    # Reusable lightweight overlays (kept tiny across the entire render)
-    bottom_grad = _create_bottom_gradient()
-    title_font = _load_font(30)
-    subtitle_font = _load_font(22)
-    caption_font = _load_font(52)
-    speaker_font = _load_font(24)
+    # Optional local video_override stream reader
+    override_proc: subprocess.Popen | None = None
+    frame_byte_len = VIDEO_WIDTH * VIDEO_HEIGHT * 3
+    last_override_rgb: Image.Image | None = None
+    if scene.video_override:
+        ov_path = (assets_dir / scene.video_override).resolve()
+        if ov_path.is_relative_to(assets_dir.resolve()) and ov_path.is_file():
+            override_proc = _open_video_override_reader(ov_path, ffmpeg_bin)
 
-    frames_written = 0
+    over_w = int(round(VIDEO_WIDTH * OVERSCAN))
+    over_h = int(round(VIDEO_HEIGHT * OVERSCAN))
+    bg_path = bg_dir / scene.background
+    if bg_path.is_file():
+        with Image.open(bg_path) as raw_bg:
+            bg_overscaled = ImageOps.fit(raw_bg.convert("RGB"), (over_w, over_h), Image.Resampling.LANCZOS)
+    else:
+        bg_overscaled = Image.new("RGB", (over_w, over_h), (10, 14, 24))
+
+    char_caches = [(p, _load_character_states(chars_dir, p)) for p in scene.characters]
+
+    panel_a_frozen: Image.Image | None = None
+    if scene.split_screen.enabled:
+        panel_a_frozen = _build_panel_a_frozen_frame(scene, bg_dir, chars_dir, VIDEO_WIDTH, 760)
+
+    dawn_label_font = _load_font(22)
+    dawn_digit_font = _load_font(38)
+    badge_font = _load_font(22)
+    caption_font = _load_font(50)
+    speaker_font = _load_font(22)
+
+    bboxes: dict[str, BoundingBoxRecord] = {
+        "night_pill": BoundingBoxRecord(name="night_pill", x1=NIGHT_PILL_BOX[0], y1=NIGHT_PILL_BOX[1], x2=NIGHT_PILL_BOX[2], y2=NIGHT_PILL_BOX[3]),
+        "dawn_panel": BoundingBoxRecord(name="dawn_panel", x1=DAWN_PANEL_BOX[0], y1=DAWN_PANEL_BOX[1], x2=DAWN_PANEL_BOX[2], y2=DAWN_PANEL_BOX[3]),
+    }
+
+    n_frames = plan.frame_count
     pipe_error: Exception | None = None
 
     try:
         assert proc.stdin is not None
-        for scene_idx, (scene, plan) in enumerate(zip(script.scenes, scene_plans)):
-            # Per-scene overscaled background cache
-            bg_path = bg_dir / scene.background
-            over_w = int(round(VIDEO_WIDTH * OVERSCAN))
-            over_h = int(round(VIDEO_HEIGHT * OVERSCAN))
-            if bg_path.is_file():
-                with Image.open(bg_path) as raw_bg:
-                    bg_rgb = raw_bg.convert("RGB")
-                    bg_overscaled = ImageOps.fit(
-                        bg_rgb,
-                        (over_w, over_h),
-                        method=Image.Resampling.LANCZOS,
-                    )
+        for f_idx in range(n_frames):
+            scene_t = f_idx / float(VIDEO_FPS)
+            global_t = plan.start_sec + scene_t
+            progress = f_idx / float(max(1, n_frames - 1))
+
+            # 1. Base frame (local video_override OR sub-pixel affine camera)
+            if override_proc is not None and override_proc.stdout is not None:
+                raw_buf = override_proc.stdout.read(frame_byte_len)
+                if len(raw_buf) == frame_byte_len:
+                    last_override_rgb = Image.frombytes("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), raw_buf)
+                base_rgb = last_override_rgb.copy() if last_override_rgb is not None else Image.new("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), (8, 12, 20))
             else:
-                bg_overscaled = Image.new("RGB", (over_w, over_h), (12, 16, 28))
+                base_rgb = _affine_subpixel_camera(bg_overscaled, scene, progress, scene_t)
 
-            # Per-scene character sprite caches
-            char_caches = [
-                (placement, _load_character_states(chars_dir, placement))
-                for placement in scene.characters
-            ]
+            # 2. Active dialogue & mouth RMS envelope
+            active_line, rel_sec = _find_active_line(plan, scene_t)
+            active_speaker = active_line.speaker.lower() if active_line else None
+            active_amp = 0.0
+            if active_line and active_line.mouth_envelope_30fps:
+                env_idx = min(len(active_line.mouth_envelope_30fps) - 1, max(0, int(round(rel_sec * VIDEO_FPS))))
+                active_amp = active_line.mouth_envelope_30fps[env_idx]
 
-            n_frames = plan.frame_count
-            is_last_scene = scene_idx == len(scene_plans) - 1
-
-            for f_idx in range(n_frames):
-                scene_t = f_idx / float(VIDEO_FPS)
-                global_t = (frames_written) / float(VIDEO_FPS)
-                progress = f_idx / float(max(1, n_frames - 1))
-
-                # 1. Background with lightweight camera crop
-                canvas = _crop_camera_frame(bg_overscaled, scene, progress, scene_t).convert("RGBA")
-
-                # 2. Active dialogue & lip-sync amplitude
-                active_line, rel_sec = _find_active_line(plan, scene_t)
-                active_speaker = active_line.speaker.lower() if active_line else None
-                active_amp = 0.0
-                if active_line and active_line.mouth_envelope_30fps:
-                    env_idx = min(
-                        len(active_line.mouth_envelope_30fps) - 1,
-                        max(0, int(round(rel_sec * VIDEO_FPS))),
-                    )
-                    active_amp = active_line.mouth_envelope_30fps[env_idx]
-
-                # 3. 2D character compositing (breathing, periodic blink, lip-sync)
+            # 3. Compose live scene RGBA with sub-pixel puppet sway + squash/stretch
+            canvas = base_rgb.convert("RGBA")
+            if override_proc is None:
                 for char_i, (placement, state_imgs) in enumerate(char_caches):
                     is_speaking = active_speaker == placement.char_id.lower()
                     blink_phase = int((global_t * VIDEO_FPS + char_i * 41) % 99)
                     if is_speaking:
-                        if active_amp >= 0.38:
-                            sprite_key = "mouth_open"
-                        elif active_amp >= 0.10:
-                            sprite_key = "mouth_half"
-                        else:
-                            sprite_key = "mouth_closed"
+                        sprite_key = "mouth_open" if active_amp >= 0.36 else ("mouth_half" if active_amp >= 0.09 else "mouth_closed")
                     elif blink_phase < 4:
                         sprite_key = "blink"
                     else:
                         sprite_key = "mouth_closed"
 
                     sprite = state_imgs[sprite_key]
-                    breath_y = math.sin(global_t * 2.3 + char_i * 1.7) * 6.0
-                    talk_bounce = (-12.0 * active_amp) if is_speaking else 0.0
-                    slot_x = SLOT_X.get(placement.position, 540)
-                    paste_x = int(round(slot_x - sprite.width / 2.0))
-                    paste_y = int(round(GROUND_Y - sprite.height + breath_y + talk_bounce))
-                    canvas.alpha_composite(sprite, (paste_x, paste_y))
+                    sway_deg = math.sin(global_t * 1.9 + char_i * 1.4) * (1.8 if not is_speaking else 2.6)
+                    breath_y = math.sin(global_t * 2.2 + char_i * 1.7) * 6.5
+                    talk_y = (-10.0 * active_amp) if is_speaking else 0.0
+                    sx = 1.0 - (0.025 * active_amp if is_speaking else 0.0)
+                    sy = 1.0 + (0.036 * active_amp if is_speaking else 0.0)
+                    cx = SLOT_X.get(placement.position, 495.0)
+                    _composite_subpixel_character(canvas, sprite, cx, GROUND_Y + breath_y + talk_y, sway_deg, sx, sy)
 
-                # 4. Bottom gradient vignette for readable vertical captions
-                canvas.alpha_composite(bottom_grad, (0, VIDEO_HEIGHT - bottom_grad.height))
+            # 4. Apply horror atmosphere (fog, darkness, flashlight sweep, impact RGB split)
+            lit_rgb = _apply_horror_atmosphere_rgb(canvas.convert("RGB"), fog_tex, flashlight_mask, scene, scene_t)
 
-                draw = ImageDraw.Draw(canvas, "RGBA")
+            # 5. Optional Frozen Panel A / Active Panel B Split-Screen
+            if scene.split_screen.enabled and panel_a_frozen is not None:
+                split_canvas = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (5, 7, 14, 255))
+                split_canvas.alpha_composite(panel_a_frozen, (0, 226))
+                live_crop = lit_rgb.crop((0, 480, VIDEO_WIDTH, 1340)).convert("RGBA")
+                split_canvas.alpha_composite(live_crop, (0, 998))
+                sd = ImageDraw.Draw(split_canvas, "RGBA")
+                # Glowing crimson divider bar
+                sd.rectangle((0, 986, VIDEO_WIDTH, 998), fill=(255, 58, 76, 255))
+                # Panel badges
+                sd.rounded_rectangle((58, 248, 368, 294), radius=12, fill=(14, 20, 34, 225), outline=(148, 163, 184, 180), width=2)
+                sd.text((213, 271), scene.split_screen.panel_a_label, font=badge_font, fill=(203, 213, 225, 255), anchor="mm")
+                sd.rounded_rectangle((58, 1018, 368, 1064), radius=12, fill=(52, 12, 20, 232), outline=(255, 71, 87, 220), width=2)
+                sd.text((213, 1041), scene.split_screen.panel_b_label, font=badge_font, fill=(255, 209, 102, 255), anchor="mm")
+                canvas = split_canvas
+            else:
+                canvas = lit_rgb.convert("RGBA")
 
-                # 5. Subtle top title watermark pill
-                draw.rounded_rectangle((46, 54, VIDEO_WIDTH - 46, 146), radius=24, fill=(8, 12, 22, 165))
-                draw.text((80, 82), script.subtitle.upper(), font=subtitle_font, fill=(255, 209, 102, 240))
-                draw.text((80, 108), script.title, font=title_font, fill=(248, 250, 252, 255))
+            # 6. Bottom vignette + Signature HUD + 3-color captions
+            canvas.alpha_composite(bottom_grad, (0, VIDEO_HEIGHT - bottom_grad.height))
+            canvas.alpha_composite(night_pill_img, (NIGHT_PILL_BOX[0], NIGHT_PILL_BOX[1]))
 
-                # 6. Karaoke / cinematic captions
-                if active_line is not None:
-                    _draw_karaoke_caption(
-                        draw=draw,
-                        line=active_line,
-                        rel_sec=rel_sec,
-                        caption_font=caption_font,
-                        speaker_font=speaker_font,
-                        style=script.caption_style,
-                    )
+            draw = ImageDraw.Draw(canvas, "RGBA")
+            remaining_sec = max(0.0, plan.dawn_start_sec - scene_t)
+            _draw_dawn_timer_hud(draw, remaining_sec, total_countdown_start, dawn_label_font, dawn_digit_font)
 
-                # 7. Convert single frame to RGB and apply scene fade-in / final fade-out
-                frame_rgb = canvas.convert("RGB")
-                brightness = 1.0
-                if scene.transition_in == "fade_black" and f_idx < 10:
-                    brightness = min(brightness, (f_idx + 1) / 10.0)
-                if is_last_scene and (n_frames - 1 - f_idx) < 6:
-                    brightness = min(brightness, (n_frames - f_idx) / 6.0)
-                if brightness < 0.999:
-                    frame_rgb = _apply_fade_black(frame_rgb, brightness)
+            if active_line is not None:
+                cap_box = _draw_3color_caption(draw, active_line, rel_sec, caption_font, speaker_font, script.caption_style)
+                if cap_box is not None:
+                    bboxes["caption_box"] = cap_box
 
-                # Stream straight into FFmpeg stdin pipe (zero frame buffer accumulation!)
-                try:
-                    proc.stdin.write(frame_rgb.tobytes())
-                except (BrokenPipeError, OSError) as exc:
-                    pipe_error = exc
-                    break
+            # 7. Scene fade-in / glitch cut / final short fade-out
+            frame_rgb = canvas.convert("RGB")
+            if scene.transition_in == "fade_black" and scene_index == 0 and f_idx < 8:
+                frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (f_idx + 1) / 8.0)
+            elif scene.transition_in == "glitch_cut" and f_idx < 3:
+                arr_g = np.asarray(frame_rgb, dtype=np.uint8)
+                arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], 18 * (3 - f_idx), axis=1)
+                frame_rgb = Image.fromarray(arr_g)
+            if is_last_scene and (n_frames - 1 - f_idx) < 5:
+                frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (n_frames - f_idx) / 5.0)
 
-                frames_written += 1
-                if on_progress and (frames_written % 10 == 0 or frames_written == total_frames):
-                    pct = round((frames_written / float(total_frames)) * 100.0, 1)
-                    on_progress(
-                        pct,
-                        f"Piped frame {frames_written}/{total_frames} ({scene.scene_id})",
-                    )
-
-            # Release per-scene image memory explicitly
-            del bg_overscaled
-            del char_caches
-            gc.collect()
-
-            if pipe_error is not None:
+            try:
+                proc.stdin.write(frame_rgb.tobytes())
+            except (BrokenPipeError, OSError) as exc:
+                pipe_error = exc
                 break
+
+            if on_frame_progress and ((f_idx + 1) % 15 == 0 or (f_idx + 1) == n_frames):
+                on_frame_progress(f_idx + 1, n_frames)
     finally:
+        if override_proc is not None:
+            try:
+                if override_proc.stdout:
+                    override_proc.stdout.close()
+                override_proc.terminate()
+                override_proc.wait(timeout=5)
+            except Exception:
+                pass
         if proc.stdin:
             try:
                 proc.stdin.close()
@@ -496,9 +788,14 @@ def render_episode_to_silent_mp4(
                 proc.stderr.close()
             except Exception:
                 pass
+        del bg_overscaled
+        del char_caches
+        if panel_a_frozen is not None:
+            del panel_a_frozen
+        gc.collect()
 
     if pipe_error is not None or return_code != 0:
         err_msg = "\n".join(stderr_tail) or str(pipe_error) or f"FFmpeg exited {return_code}"
-        raise RuntimeError(f"FFmpeg stdin pipe render failed (code {return_code}): {err_msg}")
+        raise RuntimeError(f"FFmpeg scene pipe failed on '{scene.scene_id}': {err_msg}")
 
-    return out_mp4_path, frames_written
+    return list(bboxes.values())

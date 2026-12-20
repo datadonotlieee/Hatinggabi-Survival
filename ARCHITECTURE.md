@@ -1,120 +1,96 @@
-# hatinggabi-studio Architecture
+# hatinggabi-studio Architecture (`v0.2.0` — Unlimited Series Edition)
 
-`hatinggabi-studio` is a **100% local, free, CPU-only 2D animated vertical video factory** producing `1080×1920 @ 30fps` H.264/AAC MP4 episodes with a live **"Little Employees"** web dashboard.
+`hatinggabi-studio` is a **100% local, free, zero-rate-limit, CPU-only 2D horror Shorts factory** producing `1080×1920 @ 30fps` H.264/AAC MP4 episodes (*Hatinggabi Survival*) with a **Two-Gate QA System**, **scene-level hash caching for unlimited series/long-form scaling**, and a live **"Little Employees"** web dashboard.
 
 ---
 
 ## Strict Hardware & Product Constraints
 
-Every module, script, and UI feature in this repository **MUST** obey these three non-negotiable constraints:
+Every module, script, and dashboard control in this repository **MUST** obey these three non-negotiable constraints:
 
 1. **Target Machine (CPU-Only, Low-RAM Laptop)**
    - Hardware baseline: **Intel Core i5-1235U**, **8 GB RAM**, **NO dedicated GPU** (CPU-only).
-   - Never require CUDA, ROCm, Metal, PyTorch GPU builds, or heavy diffusion / video-generation models.
-   - All ML/audio/image libraries must run cleanly on CPU threads (bounded via `threads <= 4` where configurable) and remain responsive on an 8 GB system.
+   - Never require CUDA, ROCm, Metal, PyTorch GPU builds, or heavy local diffusion models.
+   - Worker threads are capped (`cpu_threads <= 4`, FFmpeg `-threads 4`, server `max_workers=1`) to prevent RAM spikes and thermal throttling during overnight multi-episode batch queues.
+   - **Windows 11 Smart App Control safe:** Uses Microsoft-signed **`onnxruntime`** (`kokoro-onnx` `int8` + optional `onnx-asr`), **Pillow**, **NumPy**, and **FFmpeg** instead of unsigned `ctranslate2` (`faster-whisper`).
 
-2. **Memory Safety & Streaming Architecture**
-   - **Never buffer full video frame arrays in RAM.** Raw `rgb24` frames (`1080 × 1920 × 3 = 6,220,800` bytes ≈ **5.93 MB/frame**) are composited one frame at a time and streamed directly into FFmpeg's `stdin` pipe (`stdout=DEVNULL`, `stderr` drained continuously by a daemon thread to avoid Windows pipe deadlocks).
-   - Use `int8` CPU inference for Whisper (`faster-whisper`, model `tiny.en`, `device="cpu"`, `compute_type="int8"`). Immediately release the model (`gc.collect()`) before spawning the FFmpeg renderer.
-   - Use lightweight local CPU TTS (`piper-tts` or `kokoro-onnx` via CPU ONNX Runtime) with clean automatic fallback to `espeak-ng`, and a deterministic NumPy harmonic syllable-cadence `sine-mock` synthesizer for offline / CI testing.
-   - Enforce `max_workers=1` for render jobs inside `studio_server.py` so two renders never compete for 8 GB RAM simultaneously.
-   - Free per-scene image caches after each scene finishes encoding.
+2. **Memory Safety, Zero Rate Limits & Unlimited Scaling**
+   - **Zero frame buffers in RAM:** Raw `1080×1920` `rgb24` frames (`~5.93 MB/frame`) are composited one frame at a time and streamed directly into FFmpeg's `stdin` pipe (`stdout=DEVNULL`, `stderr` drained continuously by a daemon thread to avoid Windows pipe deadlocks).
+   - **Scene-chunked `O(1)` RAM mixing & caching:** Each scene is rendered and mixed independently, cached by SHA-256 content hash inside `./exports/_scene_cache/`, and stitched with **`ffmpeg -f concat -c copy`** (zero video re-encode during stitching; flat RAM even on 30–60+ minute compilations!).
+   - **Zero-rate-limit local neural TTS:** Primary voice engine is **Apache-2.0 `kokoro-onnx` (`kokoro-v1.0.int8.onnx`, ~88 MB)** on CPU `onnxruntime` (blended `am_adam`+`bm_george` narrator + `af_nicole` breathy whisper) followed by FFmpeg Horror Baritone / Urgent / Panic-Whisper DSP.
+     - Automatically includes a Smart-App-Control-safe pure-Python CMUdict (`pronouncing`) + Philippine Folklore IPA phonemizer fallback if `espeak-ng.dll` is blocked by OS Code Integrity policy.
+     - Clean offline/CI fallback to pure NumPy `sine-mock` when weights are absent or `HATINGGABI_FORCE_MOCK_TTS=1`.
+     - Optional `edge-tts` (`tts_engine: "edge"`) is strictly opt-in and never required.
+   - ONNX voice sessions are explicitly freed (`gc.collect()`) before the 2D frame renderer starts.
 
 3. **Local Export ONLY (No Auto-Upload)**
-   - **Never** implement YouTube, TikTok, Instagram Reels, or cloud auto-uploaders, OAuth upload credentials, or external publishing hooks.
-   - Save final rendered MP4 videos and their `qa_report.json` strictly inside:
+   - **Never** implement YouTube, TikTok, Instagram Reels, or cloud auto-uploaders, OAuth upload tokens, or external publishing hooks.
+   - Save final rendered MP4 videos, `qa_report.json`, and `qa_contact_sheet.jpg` strictly inside:
      ```text
      ./exports/<episode_stem>/<episode_stem>.mp4
      ./exports/<episode_stem>/qa_report.json
+     ./exports/<episode_stem>/qa_contact_sheet.jpg
      ```
-   - Temporary build artifacts live in `./exports/<episode_stem>/_build/` and are always removed in a `finally:` block.
-   - `episode_id` and `episode_stem` are strictly validated (`^[a-zA-Z0-9_-]+$`) and path-confinement checked via `Path.resolve().is_relative_to(...)` to prevent directory traversal.
+   - `episode_id` and `episode_stem` are strictly validated (`^[a-zA-Z0-9_-]+$`) and path-confinement checked via `Path.resolve().is_relative_to(...)`.
 
 ---
 
-## The 5 "Little Employees" Pipeline
-
-The factory runs sequentially on a single CPU budget, emitting live Server-Sent Events (`SSE`) to the web dashboard:
+## The 5 "Little Employees" Two-Gate Horror Factory
 
 ```mermaid
 flowchart LR
-    EP["episodes/<stem>.json"] --> TALA["Tala\n(Script Clerk)\nsrc/schema.py"]
-    TALA --> BOSES["Boses\n(Voice & Whisper int8)\nsrc/audio_engine.py"]
-    BOSES -->|"WAVs + WordTimings\n+ 30fps Mouth Envelope\n(Whisper freed!)"| GUHIT["Guhit\n(2D Pipe Animator)\nsrc/renderer.py"]
-    GUHIT -->|"rgb24 frame stream\nvia FFmpeg stdin pipe"| SILENT["_build/silent_video.mp4\n(1080x1920 @ 30fps H.264)"]
-    BOSES --> TIMPLA["Timpla\n(Foley & Bus Mixer)\nsrc/mixer_qa.py"]
-    ASSETS["assets/sfx/ & bg/ & chars/"] --> GUHIT
-    ASSETS --> TIMPLA
-    SILENT --> TIMPLA
-    TIMPLA -->|"copy video + AAC 160k\n-movflags +faststart"| MP4["exports/<stem>/<stem>.mp4"]
-    MP4 --> BANTAY["Bantay\n(FFprobe QA Inspector)\nsrc/mixer_qa.py"]
-    BANTAY --> QA["exports/<stem>/qa_report.json"]
+    EP["episodes/<stem>.json"] --> DIR["1. Director\n(Gate 1 Pre-Flight QA)\nsrc/preflight_qa.py"]
+    DIR -->|"Law 13, Word Cap,\nMonotonic MM:SS,\nReal-Alpha PNGs"| VOICE["2. Sound Booth\n(Kokoro INT8 + DSP)\nsrc/audio_engine.py"]
+    VOICE -->|"DSP WAVs + WordTimings\n+ 30fps RMS Envelope\n(ONNX freed!)"| ANIM["3. 2D Animator\n(Sub-Pixel AFFINE +\nFog/Flashlight/HUD)\nsrc/renderer.py"]
+    ANIM -->|"rgb24 -> FFmpeg stdin\n(Scene Hash Cache)"| MIX["4. Horror Mixer\n(Scene-Chunked Bus +\nWhisper Silence Cut +\nconcat -c copy + LUFS)\nsrc/mixer_qa.py"]
+    MIX --> MP4["exports/<stem>/<stem>.mp4"]
+    MP4 --> QA["5. QA Inspector\n(Gate 2 Single-Pass FFmpeg\nblack/freeze/silence/ebur128\n+ Safe-Zone + Sheet)\nsrc/mixer_qa.py"]
+    QA --> REPORT["qa_report.json +\nqa_contact_sheet.jpg"]
 ```
 
-| Employee ID | Name   | Role                      | Responsibility |
-|-------------|--------|---------------------------|----------------|
-| `tala`      | Tala   | Script Clerk              | Validates `EpisodeScript` JSON schema, safe `episode_id`, and asset references. |
-| `boses`     | Boses  | Voice & Whisper Artist    | Synthesizes dialogue lines (Piper/Kokoro/espeak-ng/sine-mock), runs `tiny.en` `int8` CPU word alignment (with deterministic fallback), builds 30fps RMS mouth envelopes, then releases Whisper RAM. |
-| `guhit`     | Guhit  | 2D Pipe Animator          | Composites `1080×1920` scenes frame-by-frame (camera motion, breathing, blinking, lip-sync, karaoke captions) and streams raw `rgb24` frames directly to FFmpeg `stdin`. |
-| `timpla`    | Timpla | Foley & Bus Mixer         | Mixes ambient bed (ducked under speech), triggered SFX, and dialogue via `pydub`, applies clipping guard, and muxes AAC + H.264 into the final MP4. |
-| `bantay`    | Bantay | FFprobe QA Inspector      | Runs `ffprobe` on the local MP4 to verify `1080×1920`, `30fps`, `h264`, `aac`, `yuv420p`, A/V sync drift, peak dBFS, and local export confinement; writes `qa_report.json`. |
+| Employee ID    | Name         | Responsibility |
+|----------------|--------------|----------------|
+| `director`     | Director     | Validates `EpisodeScript`, Law 13 `"Since you chose [A/B]..."` spoken bridge, word caps, monotonic `MM:SS` `DAWN IN` timers, asset confinement, and fake-transparency RGBA PNG detection. |
+| `sound_booth`  | Sound Booth  | Synthesizes neural speech via Apache-2.0 `kokoro-onnx` `int8` (zero rate limits), applies Horror Baritone / Urgent / Panic-Whisper FFmpeg DSP, computes clause-locked verbatim word timings & 30fps mouth envelopes, then releases RAM. |
+| `animator`     | 2D Animator  | Renders `1080×1920 @ 30fps` with sub-pixel `Pillow AFFINE` sway/squash-and-stretch/lunge, NumPy scrolling fog & flashlight beam, 2.5D impact flash + RGB split, frozen Panel A / active Panel B split-screen, `2×` supersampled `● NIGHT X` + ticking `DAWN IN` HUD, and 3-color verbatim captions — streaming straight to FFmpeg `stdin` with scene caching & optional local `video_override` MP4 splicing. |
+| `horror_mixer` | Horror Mixer | Mixes per-scene `-22 dB` horror drone, ducked rain ambience, SFX triggers, and hard dead-silence cuts right before whispered lines; stitches cached scenes via `ffmpeg -f concat -c copy` with `-14 LUFS` EBU R128 loudness normalization. |
+| `qa_inspector` | QA Inspector | Single-pass FFmpeg analysis (`ebur128`, `blackdetect`, `freezedetect`, `silencedetect`), `ffprobe` codec/sync validation, deterministic 9:16 Safe-Zone & HUD collision verification, and `qa_contact_sheet.jpg` (`4×3` grid). |
 
 ---
 
-## Directory Layout
+## Signature Visual & Audio Rules
 
-```text
-hatinggabi-studio/
-├── ARCHITECTURE.md          # Hardware constraints, pipeline design, and module map
-├── requirements.txt         # Core Python dependencies (CPU-only)
-├── pyproject.toml           # Project metadata & optional local TTS extras
-├── check_env.py             # Quick hardware, PATH, FFmpeg, FFprobe & package verifier
-├── studio_server.py         # FastAPI local dashboard server + SSE event hub
-├── assets/
-│   ├── bg/                  # 1080x1920 PNG backgrounds
-│   ├── chars/               # RGBA 2D character sprites (states + <char>.png fallback)
-│   └── sfx/                 # 24 kHz mono PCM WAV ambience & foley
-├── episodes/                # Validated EpisodeScript JSON definitions
-├── exports/                 # Local-only output vault: ./exports/<episode_stem>/
-├── src/
-│   ├── __init__.py          # Package constants (1080x1920 @ 30fps)
-│   ├── schema.py            # Pydantic v2 schemas & employee event payloads
-│   ├── audio_engine.py      # CPU TTS fallback chain + Whisper tiny.en int8 aligner
-│   ├── renderer.py          # Single-frame Pillow compositor -> FFmpeg stdin pipe
-│   ├── mixer_qa.py          # pydub mixer, A/V muxer & ffprobe QA reporter
-│   ├── pipeline.py          # Sequential 5-stage orchestrator & CLI
-│   └── seed_demo_assets.py  # Procedural offline demo asset & episode generator
-└── static/
-    ├── index.html           # Offline-safe "Little Employees" dashboard markup
-    ├── styles.css           # Studio factory floor styling & animations
-    └── app.js               # SSE telemetry client, JSON editor, & 9:16 preview
-```
+- **9:16 Safe-Zone Envelope:** All HUD pills, `DAWN IN` timer/bar, and captions stay inside `x: 56..916`, `y: 148..1688` (clearing YouTube Shorts / TikTok right-side buttons and bottom metadata overlay).
+- **3-Color Verbatim Captions:**
+  - **Bone White (`#F8FAFC`)** — normal spoken words
+  - **Torch Gold (`#FFD166`)** — currently spoken word
+  - **Horror Crimson (`#FF4757`)** — scripted `red_keywords` / `*emphasis*` threat words
+- **Dead-Silence Whisper Cut:** Any line marked `"delivery": "whisper"` or `"whisper_silence_cut": true` drops both the `-22 dB` drone and ambience bed to `-96 dB` dead silence starting `180 ms` before the whisper hits.
+- **Local `video_override` Hook:** Drop any `.mp4` inside `assets/overrides/` and reference it from a scene's `video_override` field; the renderer streams it frame-by-frame and composites the live HUD, timer, and captions seamlessly on top.
 
 ---
 
-## Quick Start
+## CLI & Batch Series Commands
 
 ```powershell
-# 1. Verify environment (Python 3.11+, FFmpeg/FFprobe on PATH, CPU-only libs)
+# 1. Verify CPU-only environment, FFmpeg/FFprobe PATH, and Kokoro INT8 weights
 .\.venv\Scripts\python.exe check_env.py
 
-# 2. Seed procedural demo assets & episode (safe/idempotent)
+# 2. One-time download of Apache-2.0 Kokoro-82M INT8 weights (~115 MB total)
+.\.venv\Scripts\python.exe -m src.setup_models
+
+# 3. Seed procedural horror assets & sample episodes (demo + Night 5 flagship)
 .\.venv\Scripts\python.exe -m src.seed_demo_assets
 
-# 3. Render demo episode via CLI
-.\.venv\Scripts\python.exe -m src.pipeline episodes/demo_midnight_knock.json
+# 4. Pre-Flight QA only (< 150 ms)
+.\.venv\Scripts\python.exe -m src.pipeline episodes/night_05_manananggal_roof.json --preflight-only
 
-# 4. Launch the live "Little Employees" local dashboard
+# 5. Render single episode (uses scene hash cache for instant re-edits)
+.\.venv\Scripts\python.exe -m src.pipeline episodes/night_05_manananggal_roof.json
+
+# 6. Render all episodes in ./episodes/ sequentially (unlimited local batch)
+.\.venv\Scripts\python.exe -m src.pipeline --batch
+
+# 7. Launch live "Little Employees" local dashboard
 .\.venv\Scripts\python.exe -m uvicorn studio_server:app --host 127.0.0.1 --port 8000
 ```
-
----
-
-## Optional Local Neural TTS Backends
-
-For natural offline neural speech on CPU, install either optional package into `.venv` and place voice models in `assets/voices/`:
-
-- **Piper TTS**: `pip install piper-tts` + `.onnx` / `.onnx.json` model (or set `HATINGGABI_PIPER_MODEL`).
-- **Kokoro ONNX**: `pip install kokoro-onnx` + `kokoro-v1.0.onnx` & `voices-v1.0.bin` (or set `HATINGGABI_KOKORO_MODEL` and `HATINGGABI_KOKORO_VOICES`).
-- **System Fallback**: `espeak-ng` if present on `PATH`.
-- **CI / Offline Fallback**: Built-in pure NumPy `sine-mock` syllable-cadence synthesizer (forces deterministic word timings; override with `HATINGGABI_FORCE_MOCK_TTS=1`).

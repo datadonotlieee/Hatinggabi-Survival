@@ -1,12 +1,12 @@
-"""hatinggabi-studio — Quick CPU-Only Environment Verification Script.
+"""hatinggabi-studio — CPU-Only & Smart-App-Control-Safe Environment Check.
 
 Verifies:
 1. Python 3.11+ runtime & host CPU/RAM profile (CPU-only, no CUDA required).
 2. `ffmpeg` and `ffprobe` availability on system PATH with version banners.
-3. Core Python dependencies (`pydantic`, `pillow`, `faster-whisper`, `pydub`,
+3. Core Smart-App-Control-safe Python packages (`pydantic`, `pillow`,
+   `kokoro-onnx`, `onnx-asr`, `pronouncing`, `onnxruntime`, `pydub`,
    `fastapi`, `uvicorn`, `numpy`).
-4. Local CPU TTS backend availability (`piper-tts`, `kokoro-onnx`, `espeak-ng`,
-   and built-in `sine-mock` fallback).
+4. Local zero-rate-limit Apache-2.0 Kokoro-82M INT8 voice model readiness.
 """
 
 from __future__ import annotations
@@ -21,11 +21,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 REQUIRED_PACKAGES: list[tuple[str, str]] = [
     ("pydantic", "pydantic"),
     ("PIL", "pillow"),
-    ("faster_whisper", "faster-whisper"),
+    ("kokoro_onnx", "kokoro-onnx"),
+    ("onnx_asr", "onnx-asr"),
+    ("pronouncing", "pronouncing"),
+    ("onnxruntime", "onnxruntime"),
     ("pydub", "pydub"),
     ("fastapi", "fastapi"),
     ("uvicorn", "uvicorn"),
@@ -34,7 +36,6 @@ REQUIRED_PACKAGES: list[tuple[str, str]] = [
 
 
 def _get_total_ram_gb() -> float | None:
-    """Detect total physical RAM using stdlib only."""
     try:
         if sys.platform == "win32":
             class MEMORYSTATUSEX(ctypes.Structure):
@@ -78,68 +79,52 @@ def _check_binary(name: str) -> tuple[bool, str, str]:
             timeout=10,
             check=False,
         )
-        first_line = (proc.stdout or proc.stderr).splitlines()[0].strip() if (proc.stdout or proc.stderr) else ""
+        output = proc.stdout or proc.stderr or ""
+        first_line = output.splitlines()[0].strip() if output.splitlines() else ""
         return proc.returncode == 0, path, first_line
     except Exception as exc:
         return False, path, f"Error invoking {name}: {exc}"
 
 
-def _detect_tts_backends() -> dict[str, str]:
-    voices_dir = Path(__file__).resolve().parent / "assets" / "voices"
-    status: dict[str, str] = {}
-
+def _check_espeak_status() -> str:
     try:
-        importlib.import_module("piper")
-        has_model = bool(os.getenv("HATINGGABI_PIPER_MODEL")) or (
-            voices_dir.exists() and any(voices_dir.glob("*.onnx"))
-        )
-        status["piper-tts"] = "ready" if has_model else "installed (no .onnx voice model yet)"
-    except ImportError:
-        status["piper-tts"] = "not installed (optional)"
+        import espeakng_loader  # type: ignore[import-not-found]
+        import ctypes as _ct
 
-    try:
-        importlib.import_module("kokoro_onnx")
-        has_model = bool(os.getenv("HATINGGABI_KOKORO_MODEL")) or (
-            voices_dir.exists() and any(voices_dir.glob("kokoro*.onnx"))
-        )
-        status["kokoro-onnx"] = "ready" if has_model else "installed (no model/voices yet)"
-    except ImportError:
-        status["kokoro-onnx"] = "not installed (optional)"
-
-    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
-    status["espeak-ng"] = f"ready ({espeak})" if espeak else "not found on PATH (optional)"
-    status["sine-mock"] = "ready (built-in NumPy CI/offline fallback)"
-    return status
+        dll = espeakng_loader.get_library_path()
+        _ct.CDLL(str(dll))
+        return f"loaded ({dll})"
+    except OSError as exc:
+        return f"blocked/unavailable ({exc}) -> pure-Python CMUdict+Folklore IPA fallback active"
+    except Exception as exc:
+        return f"unavailable ({exc}) -> pure-Python CMUdict+Folklore IPA fallback active"
 
 
 def main() -> int:
-    print("=" * 68)
-    print("  hatinggabi-studio // Local CPU-Only Environment Check")
-    print("=" * 68)
+    print("=" * 72)
+    print("  hatinggabi-studio v0.2 // Unlimited Local CPU-Only Environment Check")
+    print("=" * 72)
 
     all_ok = True
 
-    # 1. Python & Hardware
     py_ok = sys.version_info >= (3, 11)
     all_ok = all_ok and py_ok
     ram_gb = _get_total_ram_gb()
     ram_str = f"{ram_gb:.2f} GB" if ram_gb is not None else "unknown"
-    print(f"[{'OK' if py_ok else 'FAIL'}] Python        : {platform.python_version()} ({sys.executable})")
-    print(f"[OK]   OS / Arch     : {platform.system()} {platform.release()} ({platform.machine()})")
-    print(f"[OK]   CPU Threads   : {os.cpu_count() or 'unknown'} (compute mode: CPU-only, no CUDA required)")
-    print(f"[OK]   Physical RAM  : {ram_str} (streaming FFmpeg stdin pipe enforced)")
+    print(f"[{'OK' if py_ok else 'FAIL'}] Python         : {platform.python_version()} ({sys.executable})")
+    print(f"[OK]   OS / Arch      : {platform.system()} {platform.release()} ({platform.machine()})")
+    print(f"[OK]   CPU Threads    : {os.cpu_count() or 'unknown'} (capped to 4 worker threads, CPU-only)")
+    print(f"[OK]   Physical RAM   : {ram_str} (O(1) FFmpeg stdin pipe + scene hash cache)")
 
-    # 2. FFmpeg & FFprobe
-    print("-" * 68)
+    print("-" * 72)
     for binary in ("ffmpeg", "ffprobe"):
         ok, location, banner = _check_binary(binary)
         all_ok = all_ok and ok
-        print(f"[{'OK' if ok else 'FAIL'}] {binary:<13} : {location}")
+        print(f"[{'OK' if ok else 'FAIL'}] {binary:<14} : {location}")
         if banner:
-            print(f"       version       : {banner}")
+            print(f"       version        : {banner}")
 
-    # 3. Required Python packages
-    print("-" * 68)
+    print("-" * 72)
     for import_name, dist_name in REQUIRED_PACKAGES:
         try:
             importlib.import_module(import_name)
@@ -147,22 +132,38 @@ def main() -> int:
                 version = importlib.metadata.version(dist_name)
             except importlib.metadata.PackageNotFoundError:
                 version = "installed"
-            print(f"[OK]   {dist_name:<14}: {version}")
+            print(f"[OK]   {dist_name:<15}: {version}")
         except Exception as exc:
             all_ok = False
-            print(f"[FAIL] {dist_name:<14}: {exc}")
+            print(f"[FAIL] {dist_name:<15}: {exc}")
 
-    # 4. Local TTS backends
-    print("-" * 68)
-    print("Local CPU TTS Backends (first ready backend is used):")
-    for backend, detail in _detect_tts_backends().items():
-        print(f"  - {backend:<12}: {detail}")
+    print("-" * 72)
+    voices_dir = Path(__file__).resolve().parent / "assets" / "voices"
+    model_file = voices_dir / "kokoro-v1.0.int8.onnx"
+    voices_file = voices_dir / "voices-v1.0.bin"
+    m_ok = model_file.is_file() and model_file.stat().st_size > 1_000_000
+    v_ok = voices_file.is_file() and voices_file.stat().st_size > 1_000_000
+    print(
+        f"[{'OK' if m_ok else 'WARN'}] Kokoro model   : "
+        f"{f'{model_file.name} ({model_file.stat().st_size / 1048576:.1f} MB)' if m_ok else 'missing (run python -m src.setup_models)'}"
+    )
+    print(
+        f"[{'OK' if v_ok else 'WARN'}] Kokoro voices  : "
+        f"{f'{voices_file.name} ({voices_file.stat().st_size / 1048576:.1f} MB)' if v_ok else 'missing (run python -m src.setup_models)'}"
+    )
+    print(f"[INFO] espeakng DLL   : {_check_espeak_status()}")
 
-    # 5. Whisper & Export policy reminder
-    print("-" * 68)
-    print("[OK]   Whisper config: faster-whisper 'tiny.en' on device='cpu', compute_type='int8'")
-    print("[OK]   Export policy : LOCAL ONLY -> ./exports/<episode_stem>/")
-    print("=" * 68)
+    try:
+        importlib.import_module("edge_tts")
+        print("[INFO] edge-tts       : installed (optional online backup)")
+    except ImportError:
+        print("[INFO] edge-tts       : not installed (optional online backup)")
+
+    print("-" * 72)
+    print("[OK]   Voice engine   : Apache-2.0 Kokoro-82M INT8 (ZERO rate limits) -> sine-mock fallback")
+    print("[OK]   ASR fallback   : onnx-asr (CPU onnxruntime; Smart-App-Control safe)")
+    print("[OK]   Export policy  : LOCAL ONLY -> ./exports/<episode_stem>/")
+    print("=" * 72)
     print(f"Result: {'READY' if all_ok else 'MISSING REQUIREMENTS'}")
     return 0 if all_ok else 1
 

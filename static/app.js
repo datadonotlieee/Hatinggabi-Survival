@@ -11,11 +11,15 @@
   const episodeEditor = $("#episode-editor");
   const editorFeedback = $("#editor-feedback");
   const btnSeed = $("#btn-seed");
+  const btnPreflight = $("#btn-preflight");
   const btnSave = $("#btn-save");
   const btnRender = $("#btn-render");
+  const btnBatch = $("#btn-batch");
 
   const exportSelect = $("#export-select");
+  const btnToggleSheet = $("#btn-toggle-sheet");
   const previewVideo = $("#preview-video");
+  const previewSheet = $("#preview-sheet");
   const previewEmpty = $("#preview-empty");
   const qaVerdict = $("#qa-verdict");
   const qaMetrics = $("#qa-metrics");
@@ -25,6 +29,7 @@
   const btnClearLog = $("#btn-clear-log");
 
   let exportsCache = [];
+  let showSheet = false;
   let sse = null;
 
   function setFeedback(text, isError = false) {
@@ -37,11 +42,9 @@
     if (!card) return;
     card.classList.remove("is-idle", "is-working", "is-done", "is-error");
     card.classList.add(`is-${emp.status}`);
-
     const badge = card.querySelector(".status-badge");
     badge.textContent = emp.status.toUpperCase();
     badge.className = `status-badge status-${emp.status}`;
-
     card.querySelector(".speech-bubble").textContent = emp.message || "";
     const pct = Math.max(0, Math.min(100, Number(emp.progress || 0)));
     card.querySelector(".progress-fill").style.width = `${pct}%`;
@@ -56,7 +59,7 @@
     row.innerHTML = `<span class="log-ts">${ts}</span><span class="log-src">[${entry.source || "Studio"}]</span><span class="log-msg"></span>`;
     row.querySelector(".log-msg").textContent = entry.message || "";
     studioLog.appendChild(row);
-    while (studioLog.childElementCount > 180) {
+    while (studioLog.childElementCount > 220) {
       studioLog.removeChild(studioLog.firstChild);
     }
     studioLog.scrollTop = studioLog.scrollHeight;
@@ -65,12 +68,15 @@
   function applySnapshot(snap) {
     if (!snap) return;
     (snap.employees || []).forEach(updateEmployeeCard);
+    const qLen = (snap.queue_pending || []).length;
     if (snap.active_episode) {
-      healthJob.textContent = `Rendering: ${snap.active_episode}`;
-      btnRender.disabled = true;
+      healthJob.textContent = qLen > 0
+        ? `Rendering: ${snap.active_episode} (+${qLen} queued)`
+        : `Rendering: ${snap.active_episode}`;
+    } else if (qLen > 0) {
+      healthJob.textContent = `Starting queue (${qLen} pending)`;
     } else {
       healthJob.textContent = "Idle \u2022 Ready to Dispatch";
-      btnRender.disabled = false;
     }
     if (studioLog.childElementCount === 0 && Array.isArray(snap.logs)) {
       snap.logs.forEach(appendLog);
@@ -79,30 +85,30 @@
 
   async function loadHealth() {
     try {
-      const res = await fetch("/api/health");
-      const h = await res.json();
+      const h = await (await fetch("/api/health")).json();
       healthTts.textContent = `TTS: ${h.tts_backend}`;
       healthFfmpeg.textContent = `FFmpeg: ${h.ffmpeg.found ? "OK" : "MISSING"}`;
       healthFfprobe.textContent = `FFprobe: ${h.ffprobe.found ? "OK" : "MISSING"}`;
-    } catch (err) {
+    } catch (_) {
       healthTts.textContent = "Health check error";
     }
   }
 
   async function loadEpisodes(selectStem = null) {
-    const res = await fetch("/api/episodes");
-    const list = await res.json();
+    const list = await (await fetch("/api/episodes")).json();
     episodeSelect.innerHTML = "";
     list.forEach((ep) => {
       const opt = document.createElement("option");
       opt.value = ep.stem;
-      opt.textContent = `${ep.stem} (${ep.scene_count} sc / ${ep.dialogue_count} lines)`;
+      opt.textContent = `${ep.stem} (N${ep.night_number || 1} / ${ep.word_count || 0}w)`;
       episodeSelect.appendChild(opt);
     });
     if (list.length > 0) {
-      const chosen = selectStem && list.some((e) => e.stem === selectStem) ? selectStem : list[0].stem;
-      episodeSelect.value = chosen;
-      await loadEpisodeJson(chosen);
+      const preferred = selectStem && list.some((e) => e.stem === selectStem)
+        ? selectStem
+        : (list.some((e) => e.stem === "night_05_manananggal_roof") ? "night_05_manananggal_roof" : list[0].stem);
+      episodeSelect.value = preferred;
+      await loadEpisodeJson(preferred);
     }
   }
 
@@ -113,15 +119,15 @@
       setFeedback(`Failed to load ${stem}`, true);
       return;
     }
-    const data = await res.json();
-    episodeEditor.value = JSON.stringify(data, null, 2);
-    setFeedback(`Loaded episodes/${stem}.json`);
+    episodeEditor.value = JSON.stringify(await res.json(), null, 2);
+    setFeedback(`Loaded ./episodes/${stem}.json`);
   }
 
   function renderExportDetails(item, bustCache = false) {
+    const ts = bustCache ? `?t=${Date.now()}` : "";
     if (!item) {
       previewVideo.style.display = "none";
-      previewVideo.removeAttribute("src");
+      previewSheet.style.display = "none";
       previewEmpty.style.display = "block";
       qaVerdict.textContent = "NONE";
       qaVerdict.className = "status-badge status-idle";
@@ -129,13 +135,19 @@
       return;
     }
 
-    if (item.mp4_url) {
-      const src = bustCache ? `${item.mp4_url}?t=${Date.now()}` : item.mp4_url;
-      previewVideo.src = src;
-      previewVideo.style.display = "block";
+    if (showSheet && item.sheet_url) {
+      previewVideo.style.display = "none";
       previewEmpty.style.display = "none";
+      previewSheet.src = `${item.sheet_url}${ts}`;
+      previewSheet.style.display = "block";
+    } else if (item.mp4_url) {
+      previewSheet.style.display = "none";
+      previewEmpty.style.display = "none";
+      previewVideo.src = `${item.mp4_url}${ts}`;
+      previewVideo.style.display = "block";
     } else {
       previewVideo.style.display = "none";
+      previewSheet.style.display = "none";
       previewEmpty.style.display = "block";
     }
 
@@ -154,30 +166,23 @@
     const driftMs = (qa.av_sync_drift_sec * 1000).toFixed(1);
     const rows = [
       ["Local Path", item.local_dir],
-      ["Resolution", `${qa.width}\u00d7${qa.height}`],
-      ["Frame Rate", `${qa.fps} fps`],
+      ["Resolution", `${qa.width}\u00d7${qa.height} @ ${qa.fps}fps`],
       ["Codecs", `${qa.video_codec} (${qa.pixel_format}) / ${qa.audio_codec}`],
+      ["Loudness", `${qa.integrated_lufs ?? "-"} LUFS / ${qa.true_peak_dbtp ?? "-"} dBTP`],
       ["A/V Drift", `${driftMs} ms`],
-      ["Peak Audio", `${qa.peak_dbfs} dBFS`],
-      ["File Size", `${mb} MB`],
+      ["Glitches", `black=${qa.black_frames_detected ?? 0} | freeze=${qa.unexpected_freezes_detected ?? 0}`],
+      ["Cache Reuse", `${qa.cached_scenes_reused ?? 0}/${qa.total_scenes ?? 0} scenes`],
       ["TTS Backend", qa.tts_backend_used],
-      ["Render Time", `${qa.render_time_sec} s`],
+      ["Size / Time", `${mb} MB / ${qa.render_time_sec}s`],
     ];
-    qaMetrics.innerHTML = rows
-      .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
-      .join("");
-
+    qaMetrics.innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     qaChecks.innerHTML = Object.entries(qa.checks || {})
-      .map(
-        ([k, ok]) =>
-          `<li class="${ok ? "check-pass" : "check-fail"}">${ok ? "\u2713" : "\u2717"} ${k}</li>`
-      )
+      .map(([k, ok]) => `<li class="${ok ? "check-pass" : "check-fail"}">${ok ? "\u2713" : "\u2717"} ${k}</li>`)
       .join("");
   }
 
   async function loadExports(selectStem = null, bustCache = false) {
-    const res = await fetch("/api/exports");
-    exportsCache = await res.json();
+    exportsCache = await (await fetch("/api/exports")).json();
     exportSelect.innerHTML = "";
     exportsCache.forEach((item) => {
       const opt = document.createElement("option");
@@ -190,18 +195,15 @@
       renderExportDetails(null);
       return;
     }
-    const chosen =
-      selectStem && exportsCache.some((x) => x.episode_stem === selectStem)
-        ? exportsCache.find((x) => x.episode_stem === selectStem)
-        : exportsCache[0];
+    const chosen = selectStem && exportsCache.some((x) => x.episode_stem === selectStem)
+      ? exportsCache.find((x) => x.episode_stem === selectStem)
+      : exportsCache[0];
     exportSelect.value = chosen.episode_stem;
     renderExportDetails(chosen, bustCache);
   }
 
   function connectSSE() {
-    if (sse) {
-      try { sse.close(); } catch (_) {}
-    }
+    if (sse) { try { sse.close(); } catch (_) {} }
     sse = new EventSource("/api/events");
     sse.onopen = () => {
       healthConn.textContent = "Live SSE connected";
@@ -210,20 +212,14 @@
     sse.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "snapshot") {
-          applySnapshot(msg.data);
-        } else if (msg.type === "employee") {
-          updateEmployeeCard(msg.data);
-          if (msg.data.episode_stem) {
-            healthJob.textContent = `Rendering: ${msg.data.episode_stem}`;
-          }
-        } else if (msg.type === "log") {
-          appendLog(msg.data);
-        } else if (msg.type === "job_finished") {
-          btnRender.disabled = false;
-          healthJob.textContent = msg.data.passed
-            ? `Done: ${msg.data.episode_stem} (QA PASS)`
-            : `Finished: ${msg.data.episode_stem} (check log)`;
+        if (msg.type === "snapshot") applySnapshot(msg.data);
+        else if (msg.type === "employee") updateEmployeeCard(msg.data);
+        else if (msg.type === "log") appendLog(msg.data);
+        else if (msg.type === "job_finished") {
+          const rem = msg.data.queue_remaining || 0;
+          healthJob.textContent = rem > 0
+            ? `Done ${msg.data.episode_stem} (${rem} left in queue)`
+            : `Done: ${msg.data.episode_stem} (${msg.data.passed ? "QA PASS" : "check log"})`;
           loadExports(msg.data.episode_stem, true);
         }
       } catch (_) {}
@@ -234,72 +230,60 @@
     };
   }
 
-  // Event bindings
   episodeSelect.addEventListener("change", () => loadEpisodeJson(episodeSelect.value));
   exportSelect.addEventListener("change", () => {
-    const found = exportsCache.find((x) => x.episode_stem === exportSelect.value);
-    renderExportDetails(found, false);
+    renderExportDetails(exportsCache.find((x) => x.episode_stem === exportSelect.value), false);
   });
-
+  btnToggleSheet.addEventListener("click", () => {
+    showSheet = !showSheet;
+    btnToggleSheet.textContent = showSheet ? "Video Player" : "Contact Sheet";
+    renderExportDetails(exportsCache.find((x) => x.episode_stem === exportSelect.value), false);
+  });
   btnSeed.addEventListener("click", async () => {
-    const res = await fetch("/api/seed", { method: "POST" });
-    const data = await res.json();
-    setFeedback(`Demo assets checked (${data.seeded} generated).`);
+    const data = await (await fetch("/api/seed", { method: "POST" })).json();
+    setFeedback(`Assets checked (${data.seeded} created).`);
     await loadEpisodes(episodeSelect.value);
   });
-
+  btnPreflight.addEventListener("click", async () => {
+    let parsed;
+    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
+    const res = await fetch("/api/preflight", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
+    const data = await res.json();
+    if (!res.ok) { setFeedback(`Schema error: ${JSON.stringify(data.detail)}`, true); return; }
+    if (data.passed) setFeedback(`Gate 1 PASS — ${data.total_words} words, ~${data.estimated_duration_sec}s.`);
+    else setFeedback(`Gate 1 FAIL: ${data.errors.join(" | ")}`, true);
+  });
   btnSave.addEventListener("click", async () => {
     let parsed;
-    try {
-      parsed = JSON.parse(episodeEditor.value);
-    } catch (err) {
-      setFeedback(`Invalid JSON: ${err.message}`, true);
-      return;
-    }
-    const res = await fetch("/api/episodes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsed),
-    });
+    try { parsed = JSON.parse(episodeEditor.value); } catch (e) { setFeedback(`Invalid JSON: ${e.message}`, true); return; }
+    const res = await fetch("/api/episodes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(parsed) });
     const data = await res.json();
-    if (!res.ok) {
-      setFeedback(`Validation error: ${JSON.stringify(data.detail)}`, true);
-      return;
-    }
+    if (!res.ok) { setFeedback(`Validation error: ${JSON.stringify(data.detail)}`, true); return; }
     setFeedback(`Saved ./episodes/${data.stem}.json`);
     await loadEpisodes(data.stem);
   });
-
   btnRender.addEventListener("click", async () => {
     const stem = episodeSelect.value;
     if (!stem) return;
-    btnRender.disabled = true;
     const res = await fetch(`/api/render/${encodeURIComponent(stem)}`, { method: "POST" });
     const data = await res.json();
-    if (!res.ok) {
-      setFeedback(data.detail || "Unable to start render.", true);
-      btnRender.disabled = false;
-      return;
-    }
-    healthJob.textContent = `Rendering: ${stem}`;
-    setFeedback(`Dispatched Little Employees on '${stem}'.`);
+    if (!res.ok) { setFeedback(data.detail || "Render rejected.", true); return; }
+    setFeedback(`Queued '${stem}' for the 5 Little Employees.`);
   });
-
-  btnClearLog.addEventListener("click", () => {
-    studioLog.innerHTML = "";
+  btnBatch.addEventListener("click", async () => {
+    const res = await fetch("/api/render-batch", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) { setFeedback(data.detail || "Batch rejected.", true); return; }
+    setFeedback(`Queued unlimited batch (${data.queued.length} episode(s)).`);
   });
+  btnClearLog.addEventListener("click", () => { studioLog.innerHTML = ""; });
 
-  // Boot
   (async () => {
     await Promise.all([loadHealth(), loadEpisodes(), loadExports()]);
     connectSSE();
-    // Fallback state refresh in case SSE reconnects
     setInterval(async () => {
       if (!sse || sse.readyState !== EventSource.OPEN) {
-        try {
-          const res = await fetch("/api/state");
-          applySnapshot(await res.json());
-        } catch (_) {}
+        try { applySnapshot(await (await fetch("/api/state")).json()); } catch (_) {}
       }
     }, 3000);
   })();

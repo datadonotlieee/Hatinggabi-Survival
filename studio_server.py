@@ -1,12 +1,12 @@
-"""FastAPI local studio server & live SSE hub for hatinggabi-studio.
+"""FastAPI local studio server & live SSE hub for hatinggabi-studio v0.2.
 
 Strict Hardware & Product Constraints:
 1. Target machine: Intel i5-1235U, 8 GB RAM, NO dedicated GPU (CPU-only).
-2. Memory safety: Runs renders inside a single-worker ThreadPoolExecutor
-   (`max_workers=1`) so two video jobs never overlap on 8 GB RAM.
-3. Local export ONLY: Binds locally (`127.0.0.1:8000`) and serves only local
-   `./exports/<episode_stem>/` MP4s and `qa_report.json` files. Zero cloud or
-   social-media auto-upload endpoints exist anywhere in this server.
+2. Memory safety & unlimited batch queue: Runs renders inside a single-worker
+   ThreadPoolExecutor (`max_workers=1`) so multi-episode batches execute
+   sequentially with flat RAM.
+3. Local export ONLY: Serves only local `./exports/<episode_stem>/` MP4s,
+   `qa_report.json`, and `qa_contact_sheet.jpg`. Zero auto-upload endpoints.
 """
 
 from __future__ import annotations
@@ -30,8 +30,9 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from src import STUDIO_NAME, TARGET_FPS, TARGET_HEIGHT, TARGET_WIDTH, __version__
-from src.audio_engine import WHISPER_COMPUTE_TYPE, WHISPER_MODEL_NAME, detect_tts_backend
+from src.audio_engine import detect_tts_backend
 from src.pipeline import EMPLOYEE_META, run_episode_pipeline
+from src.preflight_qa import run_preflight_qa
 from src.schema import (
     EmployeeEvent,
     EmployeeId,
@@ -39,12 +40,21 @@ from src.schema import (
     sanitize_episode_stem,
 )
 from src.seed_demo_assets import ensure_demo_assets
+from src.setup_models import ensure_kokoro_models
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 EPISODES_DIR = PROJECT_ROOT / "episodes"
 EXPORTS_DIR = PROJECT_ROOT / "exports"
 ASSETS_DIR = PROJECT_ROOT / "assets"
 STATIC_DIR = PROJECT_ROOT / "static"
+
+EMPLOYEE_ORDER: tuple[EmployeeId, ...] = (
+    "director",
+    "sound_booth",
+    "animator",
+    "horror_mixer",
+    "qa_inspector",
+)
 
 
 def _binary_version(name: str) -> dict[str, str | bool]:
@@ -53,7 +63,8 @@ def _binary_version(name: str) -> dict[str, str | bool]:
         return {"found": False, "path": "", "version": "missing"}
     try:
         proc = subprocess.run([path, "-version"], capture_output=True, text=True, timeout=8, check=False)
-        line = (proc.stdout or proc.stderr).splitlines()[0].strip() if (proc.stdout or proc.stderr) else ""
+        out = proc.stdout or proc.stderr or ""
+        line = out.splitlines()[0].strip() if out.splitlines() else ""
         return {"found": proc.returncode == 0, "path": path, "version": line}
     except Exception as exc:
         return {"found": False, "path": path, "version": str(exc)}
@@ -61,29 +72,30 @@ def _binary_version(name: str) -> dict[str, str | bool]:
 
 def _default_employees() -> dict[EmployeeId, dict[str, Any]]:
     now = time.time()
-    out: dict[EmployeeId, dict[str, Any]] = {}
-    for emp_id, (name, role) in EMPLOYEE_META.items():
-        out[emp_id] = EmployeeEvent(
+    return {
+        emp_id: EmployeeEvent(
             employee_id=emp_id,
             name=name,
             role=role,
             status="idle",
             progress=0.0,
-            message="Standing by on the studio floor.",
+            message="Standing by at desk.",
             episode_stem=None,
             timestamp=now,
         ).model_dump()
-    return out
+        for emp_id, (name, role) in EMPLOYEE_META.items()
+    }
 
 
 class StudioState:
-    """Thread-safe state + async SSE fan-out for the 5 Little Employees."""
+    """Thread-safe studio state + async SSE fan-out + sequential batch queue."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.employees: dict[EmployeeId, dict[str, Any]] = _default_employees()
-        self.logs: deque[dict[str, Any]] = deque(maxlen=200)
+        self.logs: deque[dict[str, Any]] = deque(maxlen=250)
         self.active_episode: str | None = None
+        self.queue_pending: list[str] = []
         self.last_error: str | None = None
         self.last_completed: str | None = None
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
@@ -93,7 +105,7 @@ class StudioState:
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
 
-    def _broadcast_threadsafe(self, payload: dict[str, Any]) -> None:
+    def _broadcast(self, payload: dict[str, Any]) -> None:
         loop = self._loop
         if loop is None or loop.is_closed():
             return
@@ -115,15 +127,10 @@ class StudioState:
         loop.call_soon_threadsafe(_push)
 
     def add_log(self, level: str, source: str, message: str) -> None:
-        entry = {
-            "timestamp": time.time(),
-            "level": level,
-            "source": source,
-            "message": message,
-        }
+        entry = {"timestamp": time.time(), "level": level, "source": source, "message": message}
         with self._lock:
             self.logs.append(entry)
-        self._broadcast_threadsafe({"type": "log", "data": entry})
+        self._broadcast({"type": "log", "data": entry})
 
     def update_employee(self, event: EmployeeEvent) -> None:
         data = event.model_dump()
@@ -136,29 +143,44 @@ class StudioState:
                 "message": f"[{event.status.upper()} {event.progress:.0f}%] {event.message}",
             }
             self.logs.append(entry)
-        self._broadcast_threadsafe({"type": "employee", "data": data})
-        self._broadcast_threadsafe({"type": "log", "data": entry})
+        self._broadcast({"type": "employee", "data": data})
+        self._broadcast({"type": "log", "data": entry})
 
-    def reset_for_job(self, episode_stem: str) -> bool:
+    def _reset_employees_locked(self, stem: str) -> None:
+        now = time.time()
+        for emp_id, (name, role) in EMPLOYEE_META.items():
+            self.employees[emp_id] = EmployeeEvent(
+                employee_id=emp_id,
+                name=name,
+                role=role,
+                status="idle",
+                progress=0.0,
+                message=f"Queued for '{stem}'.",
+                episode_stem=stem,
+                timestamp=now,
+            ).model_dump()
+
+    def enqueue(self, stems: list[str]) -> list[str]:
+        added: list[str] = []
         with self._lock:
-            if self.active_episode is not None:
-                return False
-            self.active_episode = episode_stem
+            for s in stems:
+                if s != self.active_episode and s not in self.queue_pending:
+                    self.queue_pending.append(s)
+                    added.append(s)
+        self._broadcast({"type": "snapshot", "data": self.snapshot()})
+        return added
+
+    def pop_next_job(self) -> str | None:
+        with self._lock:
+            if not self.queue_pending:
+                self.active_episode = None
+                return None
+            nxt = self.queue_pending.pop(0)
+            self.active_episode = nxt
             self.last_error = None
-            now = time.time()
-            for emp_id, (name, role) in EMPLOYEE_META.items():
-                self.employees[emp_id] = EmployeeEvent(
-                    employee_id=emp_id,
-                    name=name,
-                    role=role,
-                    status="idle",
-                    progress=0.0,
-                    message=f"Queued for '{episode_stem}'.",
-                    episode_stem=episode_stem,
-                    timestamp=now,
-                ).model_dump()
-        self._broadcast_threadsafe({"type": "snapshot", "data": self.snapshot()})
-        return True
+            self._reset_employees_locked(nxt)
+        self._broadcast({"type": "snapshot", "data": self.snapshot()})
+        return nxt
 
     def finish_job(self, episode_stem: str, passed: bool, error: str | None = None) -> None:
         with self._lock:
@@ -167,29 +189,33 @@ class StudioState:
                 self.last_error = error
             else:
                 self.last_completed = episode_stem
-        payload = {
-            "type": "job_finished",
-            "data": {
-                "episode_stem": episode_stem,
-                "passed": passed,
-                "error": error,
-                "timestamp": time.time(),
-            },
-        }
-        self._broadcast_threadsafe(payload)
+            remaining = len(self.queue_pending)
+        self._broadcast(
+            {
+                "type": "job_finished",
+                "data": {
+                    "episode_stem": episode_stem,
+                    "passed": passed,
+                    "error": error,
+                    "queue_remaining": remaining,
+                    "timestamp": time.time(),
+                },
+            }
+        )
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "active_episode": self.active_episode,
+                "queue_pending": list(self.queue_pending),
                 "last_completed": self.last_completed,
                 "last_error": self.last_error,
-                "employees": [self.employees[k] for k in ("tala", "boses", "guhit", "timpla", "bantay")],
+                "employees": [self.employees[k] for k in EMPLOYEE_ORDER],
                 "logs": list(self.logs)[-80:],
             }
 
     def subscribe(self) -> asyncio.Queue[dict[str, Any]]:
-        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=120)
+        q: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=150)
         self._subscribers.add(q)
         return q
 
@@ -198,15 +224,49 @@ class StudioState:
 
 
 state = StudioState()
+_worker_busy = threading.Lock()
+
+
+def _drain_queue_worker() -> None:
+    if not _worker_busy.acquire(blocking=False):
+        return
+    try:
+        while True:
+            stem = state.pop_next_job()
+            if stem is None:
+                break
+            ep_path = (EPISODES_DIR / f"{stem}.json").resolve()
+            if not ep_path.is_relative_to(EPISODES_DIR.resolve()) or not ep_path.is_file():
+                state.add_log("error", "Studio", f"Missing episode file: {stem}.json")
+                state.finish_job(stem, passed=False, error="Episode file missing")
+                continue
+            try:
+                report = run_episode_pipeline(
+                    episode_path=ep_path,
+                    project_root=PROJECT_ROOT,
+                    on_event=state.update_employee,
+                    use_cache=True,
+                )
+                state.add_log(
+                    "info",
+                    "Studio",
+                    f"Finished '{stem}' -> ./exports/{stem}/{stem}.mp4 (QA PASS={report.passed}, cache={report.cached_scenes_reused}/{report.total_scenes})",
+                )
+                state.finish_job(stem, passed=report.passed)
+            except Exception as exc:
+                state.add_log("error", "Studio", f"Render failed on '{stem}': {exc}")
+                state.finish_job(stem, passed=False, error=str(exc))
+    finally:
+        _worker_busy.release()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    for d in (EPISODES_DIR, EXPORTS_DIR, ASSETS_DIR / "bg", ASSETS_DIR / "chars", ASSETS_DIR / "sfx", STATIC_DIR):
+    for d in (EPISODES_DIR, EXPORTS_DIR, ASSETS_DIR / "bg", ASSETS_DIR / "chars", ASSETS_DIR / "sfx", ASSETS_DIR / "voices", ASSETS_DIR / "overrides", STATIC_DIR):
         d.mkdir(parents=True, exist_ok=True)
     ensure_demo_assets(PROJECT_ROOT)
     state.bind_loop(asyncio.get_running_loop())
-    state.add_log("info", "Studio", "hatinggabi-studio online (CPU-only, local export only).")
+    state.add_log("info", "Studio", "hatinggabi-studio v0.2 online (Zero-rate-limit local Kokoro INT8 + scene cache).")
     yield
     state.executor.shutdown(wait=False, cancel_futures=True)
 
@@ -214,7 +274,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title=STUDIO_NAME,
     version=__version__,
-    description="100% local, free, CPU-only 2D vertical video factory (1080x1920 @ 30fps).",
+    description="100% local, zero-rate-limit, CPU-only 2D horror Shorts factory (1080x1920 @ 30fps).",
     lifespan=lifespan,
 )
 
@@ -234,6 +294,7 @@ async def index() -> FileResponse:
 
 @app.get("/api/health")
 async def api_health() -> dict[str, Any]:
+    kokoro_ready = ensure_kokoro_models(ASSETS_DIR / "voices", download_if_missing=False) is not None
     return {
         "studio": STUDIO_NAME,
         "version": __version__,
@@ -243,12 +304,14 @@ async def api_health() -> dict[str, Any]:
         "video_spec": {"width": TARGET_WIDTH, "height": TARGET_HEIGHT, "fps": TARGET_FPS},
         "constraints": {
             "cpu_only": True,
+            "zero_rate_limits": True,
             "streaming_ffmpeg_stdin": True,
-            "whisper_model": f"{WHISPER_MODEL_NAME} ({WHISPER_COMPUTE_TYPE} cpu)",
+            "scene_hash_cache": True,
             "local_export_only": True,
             "max_concurrent_renders": 1,
         },
-        "tts_backend": detect_tts_backend(ASSETS_DIR / "voices"),
+        "kokoro_models_ready": kokoro_ready,
+        "tts_backend": detect_tts_backend(voices_dir=ASSETS_DIR / "voices"),
         "ffmpeg": _binary_version("ffmpeg"),
         "ffprobe": _binary_version("ffprobe"),
     }
@@ -265,14 +328,13 @@ async def api_events(request: Request) -> StreamingResponse:
 
     async def _stream():
         try:
-            init_payload = json.dumps({"type": "snapshot", "data": state.snapshot()})
-            yield f"data: {init_payload}\n\n"
+            yield f"data: {json.dumps({'type': 'snapshot', 'data': state.snapshot()})}\n\n"
             while True:
                 if await request.is_disconnected():
                     break
                 try:
-                    event = await asyncio.wait_for(q.get(), timeout=15.0)
-                    yield f"data: {json.dumps(event)}\n\n"
+                    ev = await asyncio.wait_for(q.get(), timeout=15.0)
+                    yield f"data: {json.dumps(ev)}\n\n"
                 except asyncio.TimeoutError:
                     yield ": heartbeat\n\n"
         finally:
@@ -281,11 +343,7 @@ async def api_events(request: Request) -> StreamingResponse:
     return StreamingResponse(
         _stream(),
         media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+        headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )
 
 
@@ -295,29 +353,20 @@ async def api_list_episodes() -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for path in sorted(EPISODES_DIR.glob("*.json")):
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            script = EpisodeScript.model_validate(data)
+            script = EpisodeScript.model_validate(json.loads(path.read_text(encoding="utf-8")))
             items.append(
                 {
                     "stem": path.stem,
                     "episode_id": script.episode_id,
                     "title": script.title,
-                    "subtitle": script.subtitle,
+                    "night_number": script.night_number,
+                    "continues_from_choice": script.continues_from_choice,
                     "scene_count": len(script.scenes),
-                    "dialogue_count": sum(len(s.dialogue) for s in script.scenes),
+                    "word_count": sum(len(ln.text.split()) for s in script.scenes for ln in s.dialogue),
                 }
             )
         except Exception as exc:
-            items.append(
-                {
-                    "stem": path.stem,
-                    "episode_id": path.stem,
-                    "title": f"[Invalid JSON] {path.name}",
-                    "error": str(exc),
-                    "scene_count": 0,
-                    "dialogue_count": 0,
-                }
-            )
+            items.append({"stem": path.stem, "episode_id": path.stem, "title": f"[Invalid] {path.name}", "error": str(exc)})
     return items
 
 
@@ -335,36 +384,38 @@ async def api_save_episode(script: EpisodeScript) -> dict[str, Any]:
     safe_stem = sanitize_episode_stem(script.episode_id)
     target = (EPISODES_DIR / f"{safe_stem}.json").resolve()
     if not target.is_relative_to(EPISODES_DIR.resolve()):
-        raise HTTPException(status_code=400, detail="Invalid episode_id path.")
+        raise HTTPException(status_code=400, detail="Invalid episode_id.")
     target.write_text(json.dumps(script.model_dump(), indent=2), encoding="utf-8")
-    state.add_log("info", "Tala", f"Saved episode script '{safe_stem}.json'.")
+    state.add_log("info", "Director", f"Saved script '{safe_stem}.json'.")
     return {"saved": True, "stem": safe_stem, "path": str(target)}
+
+
+@app.post("/api/preflight")
+async def api_preflight(script: EpisodeScript) -> dict[str, Any]:
+    report = run_preflight_qa(script, ASSETS_DIR)
+    state.add_log(
+        "info" if report.passed else "error",
+        "Director",
+        f"Pre-Flight {'PASS' if report.passed else 'FAIL'}: {report.total_words} words, ~{report.estimated_duration_sec}s",
+    )
+    return report.model_dump()
 
 
 @app.post("/api/seed")
 async def api_seed_assets() -> dict[str, Any]:
     created = ensure_demo_assets(PROJECT_ROOT)
     total = sum(len(v) for v in created.values())
-    state.add_log("info", "Studio", f"Verified demo assets ({total} new file(s) generated).")
+    state.add_log("info", "Studio", f"Verified horror demo assets ({total} new file(s)).")
     return {"seeded": total, "files": created}
 
 
-def _run_render_job(episode_path: Path, episode_stem: str) -> None:
-    try:
-        report = run_episode_pipeline(
-            episode_path=episode_path,
-            project_root=PROJECT_ROOT,
-            on_event=state.update_employee,
-        )
-        state.add_log(
-            "info",
-            "Studio",
-            f"Finished '{episode_stem}' -> ./exports/{episode_stem}/{episode_stem}.mp4 (QA passed={report.passed}).",
-        )
-        state.finish_job(episode_stem, passed=report.passed)
-    except Exception as exc:
-        state.add_log("error", "Studio", f"Render failed for '{episode_stem}': {exc}")
-        state.finish_job(episode_stem, passed=False, error=str(exc))
+@app.post("/api/setup-voices")
+async def api_setup_voices() -> dict[str, Any]:
+    def _cb(msg: str) -> None:
+        state.add_log("info", "Sound Booth", msg)
+
+    res = await asyncio.to_thread(ensure_kokoro_models, ASSETS_DIR / "voices", _cb, True)
+    return {"ready": res is not None, "backend": detect_tts_backend(voices_dir=ASSETS_DIR / "voices")}
 
 
 @app.post("/api/render/{stem}")
@@ -373,16 +424,21 @@ async def api_render_episode(stem: str) -> dict[str, Any]:
     ep_path = (EPISODES_DIR / f"{safe_stem}.json").resolve()
     if not ep_path.is_relative_to(EPISODES_DIR.resolve()) or not ep_path.is_file():
         raise HTTPException(status_code=404, detail=f"Episode '{safe_stem}' not found.")
+    added = state.enqueue([safe_stem])
+    state.add_log("info", "Studio", f"Queued '{safe_stem}' (single-worker 8 GB RAM safe queue).")
+    state.executor.submit(_drain_queue_worker)
+    return {"queued": added, "active_episode": state.active_episode}
 
-    if not state.reset_for_job(safe_stem):
-        raise HTTPException(
-            status_code=409,
-            detail=f"Render already in progress for '{state.active_episode}'. Only 1 concurrent render is allowed on 8 GB RAM.",
-        )
 
-    state.add_log("info", "Studio", f"Dispatched the 5 Little Employees on '{safe_stem}'.")
-    state.executor.submit(_run_render_job, ep_path, safe_stem)
-    return {"started": True, "episode_stem": safe_stem}
+@app.post("/api/render-batch")
+async def api_render_batch() -> dict[str, Any]:
+    stems = [p.stem for p in sorted(EPISODES_DIR.glob("*.json"))]
+    if not stems:
+        raise HTTPException(status_code=404, detail="No episode JSON files found in ./episodes/.")
+    added = state.enqueue(stems)
+    state.add_log("info", "Studio", f"Queued batch series ({len(added)} episode(s)): {', '.join(added)}")
+    state.executor.submit(_drain_queue_worker)
+    return {"queued": added, "total_in_episodes": len(stems)}
 
 
 @app.get("/api/exports")
@@ -395,6 +451,7 @@ async def api_list_exports() -> list[dict[str, Any]]:
         stem = folder.name
         mp4 = folder / f"{stem}.mp4"
         qa_path = folder / "qa_report.json"
+        sheet = folder / "qa_contact_sheet.jpg"
         if not mp4.is_file() and not qa_path.is_file():
             continue
         qa_data: dict[str, Any] | None = None
@@ -408,6 +465,7 @@ async def api_list_exports() -> list[dict[str, Any]]:
                 "episode_stem": stem,
                 "mp4_url": f"/exports/{stem}/{stem}.mp4" if mp4.is_file() else None,
                 "qa_url": f"/exports/{stem}/qa_report.json" if qa_path.is_file() else None,
+                "sheet_url": f"/exports/{stem}/qa_contact_sheet.jpg" if sheet.is_file() else None,
                 "local_dir": f"./exports/{stem}/",
                 "modified_ts": mp4.stat().st_mtime if mp4.is_file() else qa_path.stat().st_mtime,
                 "qa_report": qa_data,

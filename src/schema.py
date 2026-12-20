@@ -1,13 +1,12 @@
-"""Pydantic v2 schemas for hatinggabi-studio.
+"""Pydantic v2 schemas for hatinggabi-studio v0.2 (Unlimited Series Horror Factory).
 
 Strict Hardware & Product Constraints:
 1. Target machine: Intel i5-1235U, 8 GB RAM, NO dedicated GPU (CPU-only).
 2. Memory safety: Audio plans store compact 30fps normalized mouth envelopes
-   (`list[float]`) so the renderer never holds raw audio waveforms or frame
-   buffers in RAM while streaming rgb24 frames to FFmpeg stdin pipes.
-3. Local export ONLY: `episode_id` and `episode_stem` are strictly constrained
-   to safe path characters (`^[a-zA-Z0-9_-]+$`) and exports reside exclusively
-   under `./exports/<episode_stem>/`.
+   (`list[float]`) and scene hash signatures so rendering & mixing run in
+   constant O(1) RAM for unlimited episode lengths and overnight batches.
+3. Local export ONLY: `episode_id`, `episode_stem`, and asset paths are
+   strictly confined (`^[a-zA-Z0-9_-]+$` / `is_relative_to`) under local folders.
 """
 
 from __future__ import annotations
@@ -22,8 +21,15 @@ VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
 VIDEO_FPS = 30
 
-EmployeeId = Literal["tala", "boses", "guhit", "timpla", "bantay"]
+# 9:16 Safe-Zone boundaries (avoids Shorts/TikTok right buttons & bottom metadata)
+SAFE_ZONE_LEFT = 52
+SAFE_ZONE_RIGHT = 925
+SAFE_ZONE_TOP = 140
+SAFE_ZONE_BOTTOM = 1710
+
+EmployeeId = Literal["director", "sound_booth", "animator", "horror_mixer", "qa_inspector"]
 EmployeeStatus = Literal["idle", "working", "done", "error"]
+DeliveryStyle = Literal["baritone", "urgent", "whisper"]
 
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
@@ -32,6 +38,23 @@ def sanitize_episode_stem(raw: str) -> str:
     """Return a filesystem-safe episode stem containing only [a-zA-Z0-9_-]."""
     cleaned = _SAFE_STEM_RE.sub("_", raw.strip()).strip("_")
     return cleaned or "episode"
+
+
+def parse_mmss(value: str) -> int:
+    """Convert `MM:SS` countdown string into total integer seconds."""
+    parts = value.strip().split(":")
+    if len(parts) != 2:
+        raise ValueError(f"Expected MM:SS timer format, got '{value}'")
+    mins, secs = int(parts[0]), int(parts[1])
+    if mins < 0 or secs < 0 or secs >= 60:
+        raise ValueError(f"Invalid MM:SS values in '{value}'")
+    return mins * 60 + secs
+
+
+def format_mmss(total_sec: float) -> str:
+    """Format seconds (>= 0) as zero-padded `MM:SS`."""
+    clamped = max(0, int(total_sec))
+    return f"{clamped // 60:02d}:{clamped % 60:02d}"
 
 
 class WordTiming(BaseModel):
@@ -60,18 +83,41 @@ class CharacterPlacement(BaseModel):
     flip_x: bool = False
 
 
+class SplitScreenSpec(BaseModel):
+    """Frozen Panel A / Active Panel B split-screen layout for choice payoffs."""
+
+    enabled: bool = False
+    layout: Literal["top_bottom", "left_right"] = "top_bottom"
+    panel_a_background: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]+$")
+    panel_a_char_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]+$")
+    panel_a_label: str = Field(default="CHOICE A — FROZEN", max_length=48)
+    panel_b_label: str = Field(default="ACTIVE — YOUR PATH", max_length=48)
+
+
+class LightingFX(BaseModel):
+    """Lightweight NumPy horror lighting, fog, flashlight beam, and 2.5D impact VFX."""
+
+    fog_density: float = Field(default=0.22, ge=0.0, le=0.8)
+    flashlight_sweep: bool = False
+    darkness_level: float = Field(default=0.26, ge=0.0, le=0.85)
+    impact_flash_at_sec: float | None = Field(default=None, ge=0.0)
+
+
 class DialogueLine(BaseModel):
-    """Single spoken line inside a scene."""
+    """Single spoken line inside a scene with horror delivery & caption emphasis."""
 
     speaker: str = Field(..., min_length=1, max_length=64)
     text: str = Field(..., min_length=1, max_length=500)
+    delivery: DeliveryStyle = "baritone"
+    whisper_silence_cut: bool = False
+    red_keywords: list[str] = Field(default_factory=list)
     voice: str = "default"
     speed: float = Field(default=1.0, ge=0.6, le=1.6)
-    pause_after_sec: float = Field(default=0.35, ge=0.0, le=5.0)
+    pause_after_sec: float = Field(default=0.30, ge=0.0, le=5.0)
 
 
 class CameraMotion(BaseModel):
-    """Lightweight CPU crop/pan camera movement over an overscaled background."""
+    """Sub-pixel floating-point camera motion over an overscaled canvas."""
 
     effect: Literal[
         "static",
@@ -80,23 +126,30 @@ class CameraMotion(BaseModel):
         "pan_left",
         "pan_right",
         "handheld_tremor",
+        "jumpscare_lunge",
     ] = "slow_zoom_in"
-    intensity: float = Field(default=0.05, ge=0.0, le=0.2)
+    intensity: float = Field(default=0.06, ge=0.0, le=0.30)
 
 
 class SceneSpec(BaseModel):
-    """Definition of one vertical 1080x1920 animated scene."""
+    """Definition of one vertical 1080x1920 animated horror scene."""
 
     scene_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     background: str = Field(..., pattern=r"^[a-zA-Z0-9_.-]+$")
-    ambient_sfx: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_.-]+$")
-    ambient_gain_db: float = Field(default=-18.0, ge=-48.0, le=0.0)
+    dawn_timer_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    video_override: str | None = Field(default=None, max_length=240)
+    ambient_sfx: str | None = Field(default="rain_ambience.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
+    ambient_gain_db: float = Field(default=-20.0, ge=-48.0, le=0.0)
+    drone_sfx: str | None = Field(default="horror_drone_low.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
+    drone_gain_db: float = Field(default=-22.0, ge=-48.0, le=-6.0)
     camera: CameraMotion = Field(default_factory=CameraMotion)
+    lighting: LightingFX = Field(default_factory=LightingFX)
+    split_screen: SplitScreenSpec = Field(default_factory=SplitScreenSpec)
     characters: list[CharacterPlacement] = Field(default_factory=list)
     dialogue: list[DialogueLine] = Field(default_factory=list)
     sfx_triggers: list[SFXTrigger] = Field(default_factory=list)
-    min_duration_sec: float = Field(default=2.0, ge=0.5, le=120.0)
-    transition_in: Literal["none", "fade_black"] = "fade_black"
+    min_duration_sec: float = Field(default=2.0, ge=0.5, le=300.0)
+    transition_in: Literal["none", "fade_black", "glitch_cut"] = "fade_black"
 
 
 class EpisodeScript(BaseModel):
@@ -105,10 +158,15 @@ class EpisodeScript(BaseModel):
     episode_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     title: str = Field(..., min_length=1, max_length=120)
     subtitle: str = Field(default="Hatinggabi Survival", max_length=120)
+    night_number: int = Field(default=5, ge=1, le=999)
+    dawn_countdown_start: str = Field(default="02:30", pattern=r"^\d{2}:\d{2}$")
+    continues_from_choice: Literal["A", "B"] | None = None
+    max_word_cap: int = Field(default=190, ge=20, le=5000)
+    tts_engine: Literal["auto", "kokoro", "edge", "sine-mock"] = "auto"
     width: Literal[1080] = VIDEO_WIDTH
     height: Literal[1920] = VIDEO_HEIGHT
     fps: Literal[30] = VIDEO_FPS
-    caption_style: Literal["karaoke_bottom", "cinematic_box"] = "karaoke_bottom"
+    caption_style: Literal["horror_3color", "karaoke_bottom", "cinematic_box"] = "horror_3color"
     scenes: list[SceneSpec] = Field(..., min_length=1)
 
 
@@ -119,6 +177,9 @@ class SynthesizedLine(BaseModel):
     line_index: int
     speaker: str
     text: str
+    delivery: DeliveryStyle = "baritone"
+    whisper_silence_cut: bool = False
+    red_keywords: list[str] = Field(default_factory=list)
     wav_path: str
     duration_sec: float = Field(..., ge=0.0)
     start_in_scene_sec: float = Field(..., ge=0.0)
@@ -136,15 +197,38 @@ class SceneAudioPlan(BaseModel):
     start_sec: float = Field(..., ge=0.0)
     duration_sec: float = Field(..., gt=0.0)
     frame_count: int = Field(..., ge=1)
+    dawn_start_sec: float = Field(default=150.0, ge=0.0)
     lines: list[SynthesizedLine] = Field(default_factory=list)
 
 
+class BoundingBoxRecord(BaseModel):
+    """Exact rendered pixel bounds for deterministic HUD/Safe-Zone QA."""
+
+    name: str
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+
+
+class PreFlightReport(BaseModel):
+    """Gate 1 pre-render QA report produced by the Director."""
+
+    passed: bool
+    total_words: int
+    estimated_duration_sec: float
+    checks: dict[str, bool]
+    errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class QAReport(BaseModel):
-    """Local FFprobe QA inspection report saved to `./exports/<stem>/qa_report.json`."""
+    """Combined Gate 1 + Gate 2 QA report saved to `./exports/<stem>/qa_report.json`."""
 
     episode_stem: str
     passed: bool
     output_mp4: str
+    contact_sheet_path: str = ""
     width: int
     height: int
     fps: float
@@ -156,9 +240,18 @@ class QAReport(BaseModel):
     av_sync_drift_sec: float
     file_size_bytes: int
     peak_dbfs: float
+    integrated_lufs: float = -14.0
+    true_peak_dbtp: float = -1.2
+    black_frames_detected: int = 0
+    unexpected_freezes_detected: int = 0
+    whisper_silence_cuts_verified: bool = True
+    safe_zone_clean: bool = True
+    cached_scenes_reused: int = 0
+    total_scenes: int = 0
     tts_backend_used: str
-    whisper_model: str
+    alignment_backend_used: str = ""
     render_time_sec: float
+    preflight: PreFlightReport | None = None
     checks: dict[str, bool]
     warnings: list[str] = Field(default_factory=list)
     created_at_utc: str

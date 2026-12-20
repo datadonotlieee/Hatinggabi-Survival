@@ -4,14 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hatinggabi-studio"
-version = "0.1.0"
-description = "100% local, free, CPU-only 2D animated vertical video factory (1080x1920 @ 30fps) with a live Little Employees web dashboard."
+version = "0.2.0"
+description = "100% local, zero-rate-limit, CPU-only 2D horror Shorts factory (1080x1920 @ 30fps) with a live Little Employees web dashboard."
 requires-python = ">=3.11"
 readme = "ARCHITECTURE.md"
 dependencies = [
     "pydantic>=2.6.0,<3.0.0",
     "pillow>=10.2.0,<12.0.0",
-    "faster-whisper>=1.0.0,<2.0.0",
+    "kokoro-onnx>=0.4.0,<1.0.0",
+    "onnx-asr>=0.10.0,<1.0.0",
+    "pronouncing>=0.2.0,<1.0.0",
     "pydub>=0.25.1,<1.0.0",
     "fastapi>=0.110.0,<1.0.0",
     "uvicorn>=0.27.0,<1.0.0",
@@ -19,9 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-tts = [
-    "piper-tts",
-    "kokoro-onnx",
+online = [
+    "edge-tts>=6.1.12",
 ]
 
 [tool.setuptools.packages.find]
