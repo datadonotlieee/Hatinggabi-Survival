@@ -222,66 +222,89 @@ Storyboard:
 """
 
 
+FREE_GEMINI_TEXT_MODELS = ("gemini-flash-latest", "gemini-flash-lite-latest")
+FREE_GROQ_TEXT_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+FREE_CF_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+FREE_CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+
+
+def _extract_gemini_text(parsed: dict[str, Any]) -> str:
+    parts = parsed.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    chunks = [str(p.get("text", "")) for p in parts if p.get("text") and not p.get("thought")]
+    if not chunks:
+        chunks = [str(p.get("text", "")) for p in parts if p.get("text")]
+    return "".join(chunks)
+
+
 def direct_storyboard_with_llm(sub: StoryboardSubmission, settings: AISettings) -> dict[str, Any] | None:
-    provider = _resolve_active_llm(settings)
-    if provider == "offline":
+    active = _resolve_active_llm(settings)
+    if active == "offline":
         return None
     prompt = _build_director_prompt(sub)
 
-    try:
-        if provider == "gemini":
-            for model in ("gemini-2.5-flash", "gemini-2.0-flash"):
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.gemini_api_key.strip()}"
+    if settings.llm_provider in ("gemini", "groq", "cloudflare"):
+        providers = [settings.llm_provider]
+    else:
+        providers = ["gemini", "groq", "cloudflare"]
+
+    for provider in providers:
+        try:
+            if provider == "gemini" and settings.gemini_api_key.strip():
+                for model in FREE_GEMINI_TEXT_MODELS:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.gemini_api_key.strip()}"
+                    code, body, _ = _http_json(
+                        url,
+                        {
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.45},
+                        },
+                        timeout=30,
+                    )
+                    if code != 200:
+                        continue
+                    parsed = json.loads(body.decode("utf-8"))
+                    txt = _extract_gemini_text(parsed)
+                    if txt.strip():
+                        return json.loads(_strip_json_fences(txt))
+
+            elif provider == "groq" and settings.groq_api_key.strip():
+                for model in FREE_GROQ_TEXT_MODELS:
+                    code, body, _ = _http_json(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        {
+                            "model": model,
+                            "messages": [{"role": "user", "content": prompt}],
+                            "response_format": {"type": "json_object"},
+                            "temperature": 0.45,
+                        },
+                        headers={"Authorization": f"Bearer {settings.groq_api_key.strip()}"},
+                        timeout=30,
+                    )
+                    if code != 200:
+                        continue
+                    parsed = json.loads(body.decode("utf-8"))
+                    txt = parsed["choices"][0]["message"]["content"]
+                    if txt and txt.strip():
+                        return json.loads(_strip_json_fences(txt))
+
+            elif provider == "cloudflare" and settings.cf_account_id.strip() and settings.cf_api_token.strip():
+                url = f"https://api.cloudflare.com/client/v4/accounts/{settings.cf_account_id.strip()}/ai/run/{FREE_CF_TEXT_MODEL}"
                 code, body, _ = _http_json(
                     url,
-                    {
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.45},
-                    },
-                    timeout=28,
+                    {"messages": [{"role": "user", "content": prompt}], "temperature": 0.45},
+                    headers={"Authorization": f"Bearer {settings.cf_api_token.strip()}"},
+                    timeout=32,
                 )
-                if code == 404:
-                    continue
                 if code != 200:
-                    return None
+                    continue
                 parsed = json.loads(body.decode("utf-8"))
-                txt = parsed["candidates"][0]["content"]["parts"][0]["text"]
-                return json.loads(_strip_json_fences(txt))
-            return None
-
-        if provider == "groq":
-            code, body, _ = _http_json(
-                "https://api.groq.com/openai/v1/chat/completions",
-                {
-                    "model": "llama-3.3-70b-versatile",
-                    "messages": [{"role": "user", "content": prompt}],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 0.45,
-                },
-                headers={"Authorization": f"Bearer {settings.groq_api_key.strip()}"},
-                timeout=28,
-            )
-            if code != 200:
-                return None
-            parsed = json.loads(body.decode("utf-8"))
-            txt = parsed["choices"][0]["message"]["content"]
-            return json.loads(_strip_json_fences(txt))
-
-        if provider == "cloudflare":
-            url = f"https://api.cloudflare.com/client/v4/accounts/{settings.cf_account_id.strip()}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-            code, body, _ = _http_json(
-                url,
-                {"messages": [{"role": "user", "content": prompt}], "temperature": 0.45},
-                headers={"Authorization": f"Bearer {settings.cf_api_token.strip()}"},
-                timeout=30,
-            )
-            if code != 200:
-                return None
-            parsed = json.loads(body.decode("utf-8"))
-            txt = parsed.get("result", {}).get("response", "")
-            return json.loads(_strip_json_fences(txt))
-    except Exception:
-        return None
+                txt = parsed.get("result", {}).get("response", "")
+                if isinstance(txt, dict):
+                    return txt
+                if str(txt).strip():
+                    return json.loads(_strip_json_fences(str(txt)))
+        except Exception:
+            continue
     return None
 
 

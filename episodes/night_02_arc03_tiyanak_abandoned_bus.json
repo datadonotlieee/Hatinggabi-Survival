@@ -1,0 +1,675 @@
+{
+  "episode_id": "night_02_arc03_tiyanak_abandoned_bus",
+  "title": "arc03_tiyanak_abandoned_bus",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 2,
+  "dawn_countdown_start": "02:00",
+  "continues_from_choice": "B",
+  "max_word_cap": 220,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "shot_01_establis",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "establishing_wide",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "wide establishing cinematic shot, deep atmospheric fog, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring juan, mood of: Since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "wide_panic",
+          "eye_target": "look_right",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
+          "delivery": "baritone",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "highway"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.3,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_02_pov_drea",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "pov_dread",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "first-person POV flashlight beam slicing through dense darkness, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring juan, mood of: Your flashlight beam swept across an abandoned provincial bus where an infant's cry echoed from the dark rear seats.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "dutch_tilt",
+        "intensity": 0.09,
+        "dutch_deg": 2.6
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": true,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "wide_panic",
+          "eye_target": "look_left",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Your flashlight beam swept across an abandoned provincial bus where an infant's cry echoed from the dark rear seats.",
+          "delivery": "baritone",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "dark"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_03_split",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "medium_action",
+      "focus_mode": "deep",
+      "image_prompt": "tense medium shot, dramatic side rim lighting, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring elena, juan, mood of: If you took Choice A, you stayed locked inside the driver's cabin behind rusted shutters. Instead, you crept down the broken bus a",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_right",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": true,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": true,
+        "layout": "side_by_side_recap",
+        "panel_a_background": "highway_rusted_jeepney.png",
+        "panel_a_char_id": "elena",
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "elena",
+          "position": "left",
+          "scale": 0.9,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "none",
+          "flip_x": false
+        },
+        {
+          "char_id": "juan",
+          "position": "right",
+          "scale": 0.9,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "If you took Choice A, you stayed locked inside the driver's cabin behind rusted shutters. Instead, you crept down the broken bus aisle toward a bundled blanket shivering on the floor.",
+          "delivery": "urgent",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "rusted"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "wood_rafter_creak.wav",
+          "offset_sec": 0.35,
+          "gain_db": -6.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_04_closeup_",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "closeup_emotion",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "tight dramatic close-up on terrified eyes and face, shallow depth of field, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring elena, mood of: Wait\u2014stop walking!",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_left",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "elena",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "wide_panic",
+          "eye_target": "look_left",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "elena",
+          "text": "Wait\u2014stop walking!",
+          "delivery": "baritone",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_05_medium_a",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "medium_action",
+      "focus_mode": "deep",
+      "image_prompt": "tense medium shot, dramatic side rim lighting, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring elena, towering tiyanak shadow silhouette with glowing crimson eyes, mood of: Look at the shattered bus mirror\u2014that baby isn't casting a reflection, and its crying just stopped!",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.09,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.26,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "elena",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "wide_panic",
+          "eye_target": "look_right",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "elena",
+          "text": "Look at the shattered bus mirror\u2014that baby isn't casting a reflection, and its crying just stopped!",
+          "delivery": "baritone",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "stopped"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.22,
+          "gain_db": -6.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_06_whisper",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "closeup_emotion",
+      "focus_mode": "vignette_pulse",
+      "image_prompt": "tight dramatic close-up on terrified eyes and face, shallow depth of field, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring clara, mood of: Don't breathe... something tiny with sharp claws is crawling along the dark luggage rack directly above us.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.34,
+        "flashlight_sweep": true,
+        "darkness_level": 0.44,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "clara",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "whisper_tense",
+          "eye_target": "look_up_roof",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "clara",
+          "text": "Don't breathe... something tiny with sharp claws is crawling along the dark luggage rack directly above us.",
+          "delivery": "whisper",
+          "is_narrator": false,
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "dark"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 0.94,
+          "pause_after_sec": 0.22
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.2,
+          "gain_db": -7.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_07_reveal",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "ominous low-angle upward tilt reveal making creature tower into frame, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring tiyanak shadow, towering tiyanak shadow silhouette with glowing crimson eyes, mood of: Two burning emerald eyes snapped open in the dark as the fanged tiyanak dropped onto the aisle.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.19,
+        "dutch_deg": -3.5
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": 0.55
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "tiyanak_shadow",
+          "position": "center",
+          "scale": 1.18,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Two burning emerald eyes snapped open in the dark as the fanged tiyanak dropped onto the aisle.",
+          "delivery": "urgent",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "eyes",
+            "open",
+            "dark",
+            "tiyanak"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.22,
+          "gain_db": -6.5
+        },
+        {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.55,
+          "gain_db": -2.5
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_08_cliffhanger",
+      "background": "barangay_street_lantern.png",
+      "shot_type": "ab_cliffhanger",
+      "focus_mode": "deep",
+      "image_prompt": "split dramatic thriller composition facing imminent danger, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring empty ominous scene, mood of: Now decide: smash the emergency window, or hurl your flashlight down the aisle.",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.08,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": true,
+        "option_a_label": "[A] SMASH THE EMERGENCY WINDOW",
+        "option_b_label": "[B] HURL YOUR FLASHLIGHT DOWN THE ",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "smash",
+        "option_b_trigger_word": "hurl",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "dramatic cyan rim-lit action frame, terrified survivor smash the emergency window in dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, tense horror atmosphere",
+        "panel_b_prompt": "dramatic amber rim-lit action frame, panicked survivor hurl your flashlight down the aisle in dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, dynamic motion blur, rain"
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "juan",
+          "text": "Now decide: smash the emergency window, or hurl your flashlight down the aisle.",
+          "delivery": "urgent",
+          "is_narrator": false,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [
+            "smash"
+          ],
+          "amber_keywords": [
+            "hurl"
+          ],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.25,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 2.0,
+      "transition_in": "glitch_cut"
+    }
+  ]
+}
