@@ -389,7 +389,7 @@ def _apply_practical_flicker_and_rain(canvas_rgba: Image.Image, scene_t: float, 
 
 
 def _draw_animated_scene_prop(canvas_rgba: Image.Image, prop_kind: str, scene_t: float, progress: float) -> Image.Image:
-    """Render genuinely moving 2D environment props inside the 3D stage."""
+    """Render genuinely moving 2D environment props with proper RGBA alpha-compositing."""
     if not prop_kind or prop_kind == "none":
         return canvas_rgba
     w, h = VIDEO_WIDTH, VIDEO_HEIGHT
@@ -478,9 +478,8 @@ def _draw_live_flashlight_cone(
     aim_deg: float,
     flicker_t: float,
 ) -> Image.Image:
-    """Draw a bright volumetric flashlight cone anchored live to the moving 2D character's hand."""
+    """Draw a bright volumetric flashlight cone anchored live to the moving hand (proper RGBA alpha blend!)."""
     rad = math.radians(aim_deg)
-    ca, sa = math.cos(rad), math.sin(rad)
     length = 740.0
     spread = 0.28
     px1 = origin_x + math.cos(rad - spread) * length
@@ -498,7 +497,6 @@ def _draw_live_flashlight_cone(
     cd.polygon([(origin_x, origin_y), (px1, py1), (px2, py2)], fill=(238, 246, 255, int(44 * pulse)))
     cd.polygon([(origin_x, origin_y), (mx1, my1), (mx2, my2)], fill=(255, 248, 212, int(62 * pulse)))
     cd.ellipse((origin_x - 22, origin_y - 22, origin_x + 22, origin_y + 22), fill=(255, 252, 224, int(190 * pulse)))
-    del ca, sa
     return Image.alpha_composite(canvas_rgba, cone)
 
 

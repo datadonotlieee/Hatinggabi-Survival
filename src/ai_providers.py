@@ -208,7 +208,6 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
       "camera": {{"effect": "one of: slow_push_in, slow_pull_out, pan_left, pan_right, pan_tilt_up, orbit_drift, dolly_zoom_vertigo, crash_zoom, jumpscare_lunge", "intensity": 0.11, "dutch_deg": 0.0}},
       "lighting": {{"fog_density": 0.22, "flashlight_sweep": false, "darkness_level": 0.16, "impact_flash_at_sec": null}},
       "image_prompt": "30-45 vivid words describing ONLY the EMPTY stylized 3D environment stage or macro 3D prop (e.g. abandoned Philippine bus aisle with glowing amber lamp, cracked rearview mirror, dark overhead luggage rack). STRICTLY NO people, NO humans, NO faces, NO monsters in image_prompt!",
-      "action_prompt": "",
       "characters": [{{
         "char_id": "lowercase_name_or_monster (e.g. juan, maria, tiyanak_shadow, manananggal_shadow, tikbalang_shadow, kapre_shadow, white_lady, aswang_shadow)",
         "position": "left|center|right",
@@ -251,8 +250,10 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
 }}
 
 CRITICAL RULES:
+- Output COMPACT single-line or minimal-whitespace JSON so it never truncates.
+- OMIT `ending_choice` on all shots EXCEPT the final `ab_cliffhanger` shot (when the story ends with a 'decide: A or B' choice).
 - Direct **13 to 16 brisk shots** (total ~115-150 words).
-- **EMPTY 3D STAGES ONLY:** NEVER put humans, faces, bodies, or monsters inside `image_prompt`, `panel_a_prompt`, or `panel_b_prompt`! Our animated 2D actors & monsters are composited live onto those 3D stages! Leave `action_prompt` as `""`.
+- **EMPTY 3D STAGES ONLY:** NEVER put humans, faces, bodies, or monsters inside `image_prompt`, `panel_a_prompt`, or `panel_b_prompt`! Our animated 2D actors & monsters are composited live onto those 3D stages!
 - **REAL MOVEMENT IN EVERY SHOT:** Give `characters` active locomotion (`walk_in_left`, `walk_in_right`, `walk_forward`, `sweep_flashlight`, `crouch_hide`, `turn_look`, `point_warn`, `step_back_recoil`, `sprint`, `stalk_closer`, `drop_lunge`) with varied `facing`, `end_position`, and `end_scale`. On environment/detail shots, set `animated_prop` (`swinging_lamp`, `twitching_blanket_hand`, `mirror_shadow_pass`, or `dripping_glass`).
 - **SMOOTH CAMERA GLIDES:** Prefer `slow_push_in`, `slow_pull_out`, `pan_left`, `pan_right`, `pan_tilt_up`, `orbit_drift`, `dolly_zoom_vertigo`. Use `crash_zoom`/`jumpscare_lunge` + `impact_flash_at_sec: 0.45` ONLY on real monster scare beats!
 - Keep `"is_narrator": true` on all 2nd-person narration ("you", "your"); set `false` ONLY on quoted character speech (with `"delivery": "whisper"` and `"whisper_silence_cut": true` on hushed warnings).
@@ -266,8 +267,8 @@ Storyboard:
 """
 
 
-FREE_GEMINI_TEXT_MODELS = ("gemini-flash-latest", "gemini-flash-lite-latest")
-FREE_GROQ_TEXT_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+FREE_GEMINI_TEXT_MODELS = ("gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest")
+FREE_GROQ_TEXT_MODELS = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")
 FREE_CF_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 FREE_CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 
@@ -289,52 +290,49 @@ def direct_storyboard_with_llm(sub: StoryboardSubmission, settings: AISettings) 
     if settings.llm_provider in ("gemini", "groq", "cloudflare"):
         providers = [settings.llm_provider]
     else:
-        providers = ["gemini", "groq", "cloudflare"]
+        providers = ["groq", "gemini", "cloudflare"]
 
     for provider in providers:
         try:
             if provider == "gemini" and settings.gemini_api_key.strip():
                 for model in FREE_GEMINI_TEXT_MODELS:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.gemini_api_key.strip()}"
-                    for use_think_cfg in (True, False):
-                        gen_cfg: dict[str, Any] = {
-                            "responseMimeType": "application/json",
-                            "temperature": 0.45,
-                            "maxOutputTokens": 6000,
-                        }
-                        if use_think_cfg:
-                            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
-                        code, body, _ = _http_json(
-                            url,
-                            {
-                                "contents": [{"parts": [{"text": prompt}]}],
-                                "generationConfig": gen_cfg,
-                            },
-                            timeout=22,
-                        )
-                        if code == 400 and use_think_cfg:
-                            continue
-                        if code != 200:
-                            break
-                        parsed = json.loads(body.decode("utf-8"))
-                        txt = _extract_gemini_text(parsed)
-                        if txt.strip():
-                            data = json.loads(_strip_json_fences(txt))
-                            if isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 8:
-                                return data
-                        break
+                    gen_cfg: dict[str, Any] = {
+                        "responseMimeType": "application/json",
+                        "temperature": 0.4,
+                        "maxOutputTokens": 8192,
+                    }
+                    code, body, _ = _http_json(
+                        url,
+                        {
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": gen_cfg,
+                        },
+                        timeout=25,
+                    )
+                    if code != 200:
+                        continue
+                    parsed = json.loads(body.decode("utf-8"))
+                    txt = _extract_gemini_text(parsed)
+                    if txt.strip():
+                        data = json.loads(_strip_json_fences(txt))
+                        if isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 8:
+                            return data
 
             elif provider == "groq" and settings.groq_api_key.strip():
                 for model in FREE_GROQ_TEXT_MODELS:
+                    payload: dict[str, Any] = {
+                        "model": model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.4,
+                        "max_tokens": 4500,
+                    }
+                    if "gpt-oss" in model:
+                        payload["reasoning_effort"] = "low"
                     code, body, _ = _http_json(
                         "https://api.groq.com/openai/v1/chat/completions",
-                        {
-                            "model": model,
-                            "messages": [{"role": "user", "content": prompt}],
-                            "response_format": {"type": "json_object"},
-                            "temperature": 0.45,
-                            "max_tokens": 5500,
-                        },
+                        payload,
                         headers={"Authorization": f"Bearer {settings.groq_api_key.strip()}"},
                         timeout=25,
                     )

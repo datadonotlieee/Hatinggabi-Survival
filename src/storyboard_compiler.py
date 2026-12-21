@@ -429,6 +429,10 @@ def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: in
             if not isinstance(ch, dict):
                 continue
             cid = sanitize_episode_stem(str(ch.get("char_id") or "juan").lower()) or "juan"
+            if cid in ("you", "player", "survivor", "protagonist", "man", "guy", "narrator", "hero"):
+                cid = "juan"
+            elif cid in ("woman", "girl", "female", "friend"):
+                cid = "maria"
             pos = str(ch.get("position") or "center").strip().lower()
             if pos not in _VALID_POS:
                 pos = "center"

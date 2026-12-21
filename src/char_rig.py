@@ -477,9 +477,10 @@ def _render_human_rig(
         draw.pieslice((hcx - 122, 118 + bob, hcx + 126, 372 + bob), start=300, end=52, fill=skin, outline=OUTLINE, width=6)
     else:
         fx = hcx + yaw * 34.0
-        # Hair crown & bangs shifted slightly for 2.5D head turn
+        # Hair crown & bangs shifted slightly for 2.5D head turn (NO flat helmet chord across forehead!)
         if not is_female:
-            draw.pieslice((hcx - 134, 80 + bob, hcx + 134, 272 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=8)
+            draw.pieslice((hcx - 134, 80 + bob, hcx + 134, 272 + bob), start=172, end=368, fill=hair)
+            draw.arc((hcx - 134, 80 + bob, hcx + 134, 272 + bob), start=175, end=365, fill=OUTLINE, width=9)
             draw.polygon(
                 [
                     (hcx - 120, 178 + bob), (fx - 64, 152 + bob), (fx - 34, 194 + bob),
@@ -489,7 +490,8 @@ def _render_human_rig(
                 fill=hair,
             )
         else:
-            draw.pieslice((hcx - 136, 82 + bob, hcx + 136, 286 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=8)
+            draw.pieslice((hcx - 136, 82 + bob, hcx + 136, 286 + bob), start=172, end=368, fill=hair)
+            draw.arc((hcx - 136, 82 + bob, hcx + 136, 286 + bob), start=175, end=365, fill=OUTLINE, width=9)
             draw.polygon([(hcx - 128, 210 + bob), (hcx - 102, 154 + bob), (fx - 12, 146 + bob), (fx - 54, 196 + bob), (hcx - 98, 248 + bob)], fill=hair)
             draw.polygon([(hcx + 128, 210 + bob), (hcx + 102, 154 + bob), (fx + 12, 146 + bob), (fx + 54, 196 + bob), (hcx + 98, 248 + bob)], fill=hair)
 
