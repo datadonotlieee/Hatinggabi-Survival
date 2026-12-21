@@ -359,6 +359,9 @@ class QAReport(BaseModel):
     gdrive_synced: bool = False
     gdrive_url: str = ""
     gdrive_status: str = ""
+    ai_art_requested: int = 0
+    ai_art_ready: int = 0
+    ai_art_status: str = ""
     tts_backend_used: str
     alignment_backend_used: str = ""
     render_time_sec: float

@@ -98,23 +98,29 @@ def _resolve_active_llm(s: AISettings) -> str:
     return "offline"
 
 
-def _resolve_active_image(s: AISettings) -> str:
+def _image_provider_ready(s: AISettings, prov: str) -> bool:
+    if prov == "cloudflare":
+        return bool(s.cf_account_id.strip() and s.cf_api_token.strip())
+    if prov == "huggingface":
+        return bool(s.hf_token.strip())
+    if prov == "aihorde":
+        return True  # anonymous free queue always available
+    return False
+
+
+def image_provider_order(s: AISettings) -> list[str]:
+    """Providers to try, in order. A chosen provider with missing credentials falls back to Auto."""
     if s.art_mode == "offline_noir" or s.image_provider == "offline":
-        return "offline"
-    if s.image_provider == "cloudflare" and s.cf_account_id and s.cf_api_token:
-        return "cloudflare"
-    if s.image_provider == "huggingface" and s.hf_token:
-        return "huggingface"
-    if s.image_provider == "aihorde":
-        return "aihorde"
-    if s.image_provider == "auto":
-        if s.cf_account_id and s.cf_api_token:
-            return "cloudflare"
-        if s.hf_token:
-            return "huggingface"
-        if s.aihorde_api_key.strip():
-            return "aihorde"
-    return "offline"
+        return []
+    auto = [p for p in ("cloudflare", "huggingface", "aihorde") if _image_provider_ready(s, p)]
+    if s.image_provider in ("cloudflare", "huggingface", "aihorde") and _image_provider_ready(s, s.image_provider):
+        return [s.image_provider] + [p for p in auto if p != s.image_provider]
+    return auto
+
+
+def _resolve_active_image(s: AISettings) -> str:
+    order = image_provider_order(s)
+    return order[0] if order else "offline"
 
 
 def masked_ai_status(project_root: Path) -> dict[str, Any]:
@@ -444,29 +450,34 @@ def generate_dark_horror_art(
         return False
     if out_path.is_file() and out_path.stat().st_size > 4000:
         return True
-    active = _resolve_active_image(settings)
-    if active == "offline":
+    order = image_provider_order(settings)
+    if not order:
+        if on_status:
+            on_status("AI art OFF (art mode / image provider set to offline).")
         return False
+    if settings.image_provider not in ("auto", order[0]) and on_status:
+        on_status(f"Image provider '{settings.image_provider}' has no key -> falling back to {order[0]}.")
 
     full_prompt = f"{MASTER_HORROR_STYLE}. Scene: {prompt.strip()}"
-    order: list[str]
-    if settings.image_provider in ("cloudflare", "huggingface", "aihorde"):
-        order = [settings.image_provider]
-    else:
-        order = ["cloudflare", "huggingface", "aihorde"]
-
     for prov in order:
         raw: bytes | None = None
-        if prov == "cloudflare" and settings.cf_account_id.strip() and settings.cf_api_token.strip():
-            raw = _gen_cloudflare_flux(full_prompt, settings, seed)
-        elif prov == "huggingface" and settings.hf_token.strip():
-            raw = _gen_huggingface_flux(full_prompt, settings, seed)
-        elif prov == "aihorde" and settings.aihorde_api_key.strip():
-            raw = _gen_aihorde(full_prompt, settings, seed, on_status=on_status)
+        try:
+            if prov == "cloudflare":
+                raw = _gen_cloudflare_flux(full_prompt, settings, seed)
+            elif prov == "huggingface":
+                raw = _gen_huggingface_flux(full_prompt, settings, seed)
+            elif prov == "aihorde":
+                raw = _gen_aihorde(full_prompt, settings, seed, on_status=on_status)
+        except Exception as exc:  # network errors must never kill the render
+            if on_status:
+                on_status(f"{prov} image request failed ({type(exc).__name__}) -> trying next provider.")
+            raw = None
         if raw and _save_normalized_9x16(raw, out_path):
             if on_status:
                 on_status(f"Painted graphic-novel frame via {prov}: {out_path.name}")
             return True
+        if on_status:
+            on_status(f"{prov} returned no image -> trying next provider.")
     return False
 
 

@@ -199,7 +199,16 @@ def run_episode_pipeline(
             assets_dir,
             on_progress=lambda pct, msg: _emit(on_event, "asset_artist", "working", pct, msg, episode_stem),
         )
-        forged_count = sum(len(v) for v in forged.values())
+        forged_count = sum(len(forged.get(k, [])) for k in ("bg", "chars", "sfx"))
+        art_requested = len(forged.get("ai_art_requested", []))
+        art_ready = len(forged.get("ai_art", []))
+        art_failed = len(forged.get("ai_art_failed", []))
+        if art_requested == 0:
+            ai_art_status = "AI art OFF (no image prompts, art mode offline, or image provider offline) -> drawn art only."
+        elif art_failed == 0:
+            ai_art_status = f"{art_ready}/{art_requested} AI frames painted."
+        else:
+            ai_art_status = f"WARNING: only {art_ready}/{art_requested} AI frames painted -> {art_failed} shot(s) use drawn fallback."
         preflight = run_preflight_qa(script, assets_dir)
         if not preflight.passed:
             raise ValueError(f"Pre-Flight QA FAILED: {' | '.join(preflight.errors)}")
@@ -208,7 +217,7 @@ def run_episode_pipeline(
             "asset_artist",
             "done",
             100.0,
-            f"Forged {forged_count} new asset(s); Gate 1 PASS ({preflight.total_words} words, {len(script.scenes)} shots).",
+            f"{ai_art_status} Forged {forged_count} drawn asset(s); Gate 1 PASS ({preflight.total_words} words, {len(script.scenes)} shots).",
             episode_stem,
         )
 
@@ -346,6 +355,12 @@ def run_episode_pipeline(
             render_time_sec=elapsed,
         )
         verdict = "PASSED" if report.passed else "FAILED"
+        report.ai_art_requested = art_requested
+        report.ai_art_ready = art_ready
+        report.ai_art_status = ai_art_status
+        if art_requested == 0 or art_failed > 0:
+            report.warnings.append(ai_art_status)
+        qa_json_path.write_text(json.dumps(report.model_dump(), indent=2), encoding="utf-8")
 
         if load_gdrive_settings(root).enabled:
             _emit(on_event, "qa_inspector", "working", 92.0, "Backing up MP4 & QA report to Google Drive...", episode_stem)

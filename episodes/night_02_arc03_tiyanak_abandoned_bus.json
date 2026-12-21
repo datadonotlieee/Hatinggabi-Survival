@@ -3,8 +3,8 @@
   "title": "arc03_tiyanak_abandoned_bus",
   "subtitle": "Hatinggabi Survival",
   "night_number": 2,
-  "dawn_countdown_start": "02:00",
-  "continues_from_choice": "B",
+  "dawn_countdown_start": "02:15",
+  "continues_from_choice": "A",
   "max_word_cap": 220,
   "tts_engine": "auto",
   "width": 1080,
@@ -17,7 +17,7 @@
       "background": "barangay_street_lantern.png",
       "shot_type": "establishing_wide",
       "focus_mode": "rack_focus_in",
-      "image_prompt": "wide establishing cinematic shot, deep atmospheric fog, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring juan, mood of: Since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
+      "image_prompt": "wide establishing cinematic shot, deep atmospheric fog, dark rain-soaked Philippine barangay street with wooden utility poles, sagging power lines, distant nipa roofs, moody fog, featuring juan, mood of: Since you chose A, since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
       "dawn_timer_start": null,
       "video_override": null,
       "ambient_sfx": "rain_ambience.wav",
@@ -71,7 +71,7 @@
       "dialogue": [
         {
           "speaker": "juan",
-          "text": "Since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
+          "text": "Since you chose A, since you chose B, you left the highway at 3 A.M. and stepped into the mist-covered barangay valley.",
           "delivery": "baritone",
           "is_narrator": false,
           "whisper_silence_cut": false,

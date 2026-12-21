@@ -16,7 +16,7 @@ from typing import Callable
 
 import numpy as np
 
-from src.ai_providers import generate_dark_horror_art, load_ai_settings
+from src.ai_providers import generate_dark_horror_art, image_provider_order, load_ai_settings
 from src.char_rig import export_single_char_sprites
 from src.environments import ensure_single_background_png
 from src.schema import EpisodeScript, prompt_art_filename
@@ -160,7 +160,7 @@ def forge_episode_assets(
     # Guarantee baseline horror beds (drone, rain, riser, vote sting) exist once
     ensure_demo_assets(assets_dir.parent, force=False)
 
-    created: dict[str, list[str]] = {"bg": [], "chars": [], "sfx": [], "ai_art": []}
+    created: dict[str, list[str]] = {"bg": [], "chars": [], "sfx": [], "ai_art": [], "ai_art_failed": [], "ai_art_requested": []}
     ai_settings = load_ai_settings(assets_dir.parent) if allow_remote_art else None
 
     # Collect unique required assets
@@ -190,7 +190,7 @@ def forge_episode_assets(
 
     art_jobs: list[tuple[str, int]] = []
     seen_art: set[str] = set()
-    if ai_settings and ai_settings.art_mode == "auto_free_ai" and ai_settings.image_provider != "offline":
+    if ai_settings and ai_settings.art_mode == "auto_free_ai" and image_provider_order(ai_settings):
         for si, sc in enumerate(script.scenes):
             for pr in (sc.image_prompt, sc.ending_choice.panel_a_prompt, sc.ending_choice.panel_b_prompt):
                 clean = (pr or "").strip()
@@ -239,6 +239,8 @@ def forge_episode_assets(
         for pr, seed in art_jobs:
             fname = prompt_art_filename(pr)
             target = gen_dir / fname
+            created["ai_art_requested"].append(fname)
+            was_cached = target.is_file() and target.stat().st_size > 4000
             ok = generate_dark_horror_art(
                 pr,
                 target,
@@ -248,9 +250,10 @@ def forge_episode_assets(
             )
             if ok:
                 created["ai_art"].append(fname)
-                msg = f"Graphic-novel frame ready: {fname}"
+                msg = f"Graphic-novel frame {'reused from cache' if was_cached else 'ready'}: {fname}"
             else:
-                msg = f"AI art skipped -> 2.5D Noir vector fallback"
+                created["ai_art_failed"].append(fname)
+                msg = f"WARNING: AI art FAILED for {fname} -> drawn fallback used for this shot"
             done += 1
             if on_progress:
                 on_progress(round((done / total_items) * 100.0, 1), msg)

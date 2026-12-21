@@ -270,7 +270,8 @@ import { initGbaOffice } from "/static/gba_office.js";
       return;
     }
     episodeEditor.value = JSON.stringify(data.script, null, 2);
-    setFeedback(`Dispatched '${data.stem}' to the lab!`);
+    const dNote = data.director_note || "";
+    setFeedback(`Dispatched '${data.stem}' to the lab! ${dNote}`, dNote.startsWith("WARNING"));
     await loadEpisodes(data.stem);
   });
 

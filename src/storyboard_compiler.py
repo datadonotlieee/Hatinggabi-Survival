@@ -21,6 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from src.ai_providers import direct_storyboard_with_llm, load_ai_settings
+
+# Which director wrote the most recent storyboard (shown in the UI so silent fallbacks are visible)
+LAST_DIRECTOR_INFO: dict[str, str] = {"used": "", "note": ""}
 from src.schema import (
     EpisodeScript,
     StoryboardSubmission,
@@ -556,7 +559,10 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
 def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = None) -> EpisodeScript:
     """Direct storyboard via free-tier LLM Cinematographer if configured, else smart local director."""
     ai_settings = load_ai_settings(project_root)
+    LAST_DIRECTOR_INFO["used"] = "offline_template"
+    LAST_DIRECTOR_INFO["note"] = "AI director OFF (LLM provider / art mode offline) -> offline template used."
     if ai_settings.art_mode != "offline_noir" and ai_settings.llm_provider != "offline":
+        LAST_DIRECTOR_INFO["note"] = "WARNING: AI director failed (no key, rate limit, or bad JSON) -> offline template used."
         llm_data = direct_storyboard_with_llm(sub, ai_settings)
         if llm_data and isinstance(llm_data.get("scenes"), list) and llm_data["scenes"]:
             try:
@@ -574,7 +580,7 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                     for sc in scenes
                     for ln in (sc.get("dialogue") or [])
                 )
-                return EpisodeScript.model_validate(
+                script = EpisodeScript.model_validate(
                     {
                         "episode_id": ep_stem,
                         "title": raw_title,
@@ -588,6 +594,9 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                         "scenes": scenes,
                     }
                 )
+                LAST_DIRECTOR_INFO["used"] = "ai_llm"
+                LAST_DIRECTOR_INFO["note"] = f"AI director wrote {len(script.scenes)} shots."
+                return script
             except Exception:
-                pass
+                LAST_DIRECTOR_INFO["note"] = "WARNING: AI director returned an invalid script -> offline template used."
     return _compile_storyboard_local(sub)

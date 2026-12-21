@@ -55,7 +55,7 @@ from src.schema import (
 )
 from src.seed_demo_assets import ensure_demo_assets
 from src.setup_models import ensure_kokoro_models
-from src.storyboard_compiler import STORYBOARD_TEMPLATES, compile_storyboard
+from src.storyboard_compiler import LAST_DIRECTOR_INFO, STORYBOARD_TEMPLATES, compile_storyboard
 
 ensure_ffmpeg_on_path()
 
@@ -452,6 +452,12 @@ async def api_storyboard_submit(sub: StoryboardSubmission) -> dict[str, Any]:
     target.write_text(json.dumps(script.model_dump(), indent=2), encoding="utf-8")
 
     added = state.enqueue([safe_stem])
+    director_note = LAST_DIRECTOR_INFO.get("note", "")
+    state.add_log(
+        "warning" if director_note.startswith("WARNING") else "info",
+        "Director",
+        director_note,
+    )
     state.add_log(
         "info",
         "Director",
@@ -461,6 +467,7 @@ async def api_storyboard_submit(sub: StoryboardSubmission) -> dict[str, Any]:
     return {
         "queued": added,
         "stem": safe_stem,
+        "director_note": director_note,
         "script": script.model_dump(),
         "preflight": preflight.model_dump(),
     }
