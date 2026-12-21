@@ -286,37 +286,272 @@ def _split_long_beat_to_shots(beat_text: str) -> list[tuple[list[str], str, bool
 
 
 def _build_art_prompt(bg: str, shot_type: str, text: str, chars: list[dict[str, Any]], monster: str | None) -> str:
+    del chars, monster
     env_desc = _BG_ENV_DESC.get(bg, bg.replace(".png", "").replace("_", " "))
     low = text.lower()
-    if "bus" in low:
-        env_desc = "rusted abandoned Philippine provincial bus interior at 3 AM, torn vinyl seats, wet puddle aisle, flickering warm amber ceiling dome lamp, rain streaking cracked glass windows"
+    if "bus" in low or "aisle" in low or "seat" in low:
+        env_desc = "rusted abandoned Philippine provincial bus interior at 3 AM, torn vinyl seats, wet puddle aisle, flickering warm amber ceiling dome lamp, rain streaking cracked glass windows, open center aisle stage"
     elif "mirror" in low:
-        env_desc = "cracked wet rearview mirror inside dark rusted Philippine provincial bus, dashboard glow and rain-streaked windshield behind"
+        env_desc = "stylized 3D macro close-up of a cracked wet rearview mirror inside a dark rusted Philippine provincial bus, faint dashboard glow and rain-streaked windshield behind"
     elif "luggage" in low or "rack" in low:
-        env_desc = "rusted metal overhead luggage rack above torn seats inside dark Philippine provincial bus, cold moonlight and flashlight edge glow"
+        env_desc = "rusted metal overhead luggage rack above torn seats inside a dark Philippine provincial bus, cold moonlight shaft and amber edge glow"
+    elif "hammer" in low or "emergency" in low:
+        env_desc = "red emergency hammer mounted beside a cracked wet bus window overlooking a dark foggy Philippine barangay road at midnight"
 
     angle_map = {
-        "establishing_wide": "low symmetrical wide 3D perspective establishing shot, volumetric light beam cutting through rain mist",
-        "medium_action": "dynamic 35mm 3D medium tracking shot, bright warm practical rim light against deep midnight shadows",
-        "closeup_emotion": "tight 85mm 3D close-up on terrified Filipino survivor face with glistening sweat and wide eyes reflecting amber light, shallow depth of field",
-        "insert_detail": "extreme macro 3D object close-up with razor-sharp wet specular detail and dramatic spotlighting",
-        "pov_dread": "first-person POV hands gripping bright white LED flashlight beam slicing into claustrophobic darkness",
-        "over_shoulder": "claustrophobic over-the-shoulder 3D camera angle behind soaked survivor staring toward threat in the shadows",
-        "low_angle_reveal": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting",
-        "high_angle_stalk": "eerie high-corner rafters downward 3D surveillance angle isolating survivor below",
-        "ab_cliffhanger": "high-tension 3D thriller split action framing facing imminent supernatural threat",
+        "establishing_wide": "stylized 3D wide symmetrical establishing stage view, strong volumetric light beam cutting through rain mist",
+        "medium_action": "stylized 3D 35mm medium environment stage, clear open floor space for animation, warm practical rim light against midnight shadows",
+        "closeup_emotion": "stylized 3D soft-focus moody interior bokeh background stage illuminated by warm amber lamp and cool blue rainlight",
+        "insert_detail": "stylized 3D macro object close-up with sharp wet specular textures and dramatic spotlighting",
+        "pov_dread": "stylized 3D first-person deep corridor/aisle perspective looking forward into claustrophobic darkness illuminated by dim overhead lamp",
+        "over_shoulder": "stylized 3D angled depth perspective along wet rusted walls and open aisle leading into deep shadows",
+        "low_angle_reveal": "stylized 3D 18mm worm's-eye low-angle view looking up at rafters and dark ceiling with ominous moonlight backlighting",
+        "high_angle_stalk": "stylized 3D high-corner downward security-angle stage view of empty wet floor and shadows",
+        "ab_cliffhanger": "stylized 3D dramatic action stage background with moody rim lighting and rain haze",
     }
-    angle = angle_map.get(shot_type, "cinematic 3D horror shot")
-    char_desc_map = {
-        "maria": "young Filipina woman in soaked dark-teal cardigan with dark ponytail",
-        "juan": "young Filipino man in rain-soaked olive field jacket",
-    }
-    subj_parts = [char_desc_map.get(c["char_id"], c["char_id"].replace("_", " ")) for c in chars]
-    subjects = ", ".join(subj_parts) if subj_parts else "ominous unoccupied foreground detail"
-    if monster:
-        subjects += f", terrifying 3D Philippine folklore {monster.replace('_shadow', '').replace('_', ' ')} with glistening fangs and glowing eyes emerging from shadow"
-    clean_beat = re.sub(r"\s+", " ", text)[:140]
-    return f"{angle}, {env_desc}, subject: {subjects}, dramatic scene action: {clean_beat}"
+    angle = angle_map.get(shot_type, "stylized 3D horror environment stage")
+    return f"{angle}, {env_desc}, EMPTY 3D stage background only, strictly no people, no humans, no faces, no monsters in frame"
+
+
+_VALID_SHOT_TYPES = {
+    "establishing_wide", "medium_action", "closeup_emotion", "insert_detail",
+    "pov_dread", "over_shoulder", "low_angle_reveal", "high_angle_stalk", "ab_cliffhanger",
+}
+_VALID_FOCUS_MODES = {"deep", "rack_focus_in", "shallow_closeup", "vignette_pulse"}
+_VALID_ANIM_PROPS = {"none", "swinging_lamp", "twitching_blanket_hand", "mirror_shadow_pass", "dripping_glass"}
+_VALID_CAM_EFFECTS = {
+    "static", "slow_push_in", "slow_zoom_in", "slow_pull_out", "slow_zoom_out",
+    "crash_zoom", "pan_left", "pan_right", "pan_tilt_up", "dutch_tilt",
+    "handheld_tremor", "jumpscare_lunge", "dolly_zoom_vertigo", "orbit_drift",
+}
+_VALID_TRANSITIONS = {"none", "fade_black", "glitch_cut", "whip_pan", "zoom_through"}
+_VALID_EXPRS = {"neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"}
+_VALID_EYES = {"look_camera", "look_up_roof", "look_left", "look_right"}
+_VALID_PROPS = {"none", "lantern", "lantern_off", "flashlight", "salt_pouch", "warning_hand"}
+_VALID_ACTIONS = {
+    "idle_breathe", "walk_in_left", "walk_in_right", "walk_forward", "step_back_recoil",
+    "crouch_hide", "sweep_flashlight", "turn_look", "point_warn", "sprint",
+    "stalk_closer", "drop_lunge",
+}
+_VALID_FACINGS = {"front", "three_quarter_left", "three_quarter_right", "back_three_quarter"}
+_VALID_POS = {"left", "center", "right"}
+_VALID_SFX = {
+    "hoof_steps.wav", "cane_rustle.wav", "engine_stall.wav", "distant_bell_toll.wav",
+    "eerie_cry_echo.wav", "tin_roof_scratch.wav", "wood_rafter_creak.wav",
+    "roof_breach_boom.wav", "heavy_knock.wav", "heartbeat.wav",
+}
+
+
+def _coerce_sfx(raw_id: str) -> str:
+    s = str(raw_id or "").strip().lower()
+    if s in _VALID_SFX:
+        return s
+    if any(k in s for k in ("hoof", "step", "gallop", "horse")):
+        return "hoof_steps.wav"
+    if any(k in s for k in ("cane", "leaf", "rustle", "bush")):
+        return "cane_rustle.wav"
+    if any(k in s for k in ("engine", "stall", "bus", "car")):
+        return "engine_stall.wav"
+    if any(k in s for k in ("bell", "chime", "chapel")):
+        return "distant_bell_toll.wav"
+    if any(k in s for k in ("cry", "scream", "baby", "wail", "shriek")):
+        return "eerie_cry_echo.wav"
+    if any(k in s for k in ("scratch", "scrape", "tin", "metal", "claw")):
+        return "tin_roof_scratch.wav"
+    if any(k in s for k in ("creak", "wood", "rafter", "door", "floor")):
+        return "wood_rafter_creak.wav"
+    if any(k in s for k in ("boom", "crash", "slam", "impact", "thud", "scare")):
+        return "roof_breach_boom.wav"
+    if any(k in s for k in ("heart", "pulse", "beat")):
+        return "heartbeat.wav"
+    return "heavy_knock.wav"
+
+
+def _clamp_f(val: Any, lo: float, hi: float, default: float) -> float:
+    try:
+        return max(lo, min(hi, float(val)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: int) -> list[dict[str, Any]]:
+    """Coerce minor LLM enum/range mismatches so Gemini/Groq scripts reliably pass Pydantic."""
+    del night_number
+    cleaned: list[dict[str, Any]] = []
+    for idx, sc in enumerate(raw_scenes):
+        if not isinstance(sc, dict):
+            continue
+        raw_sid = str(sc.get("scene_id") or f"shot_{idx + 1:02d}")
+        sid = sanitize_episode_stem(raw_sid)[:40] or f"shot_{idx + 1:02d}"
+
+        bg = str(sc.get("background") or "").strip()
+        if bg not in _BG_ENV_DESC:
+            hint = f"{bg} {sc.get('image_prompt', '')}".lower()
+            bg = _pick_background(hint, "", default_bg="barangay_street_lantern.png")
+
+        shot_type = str(sc.get("shot_type") or "medium_action").strip().lower()
+        if shot_type not in _VALID_SHOT_TYPES:
+            shot_type = "medium_action"
+
+        focus_mode = str(sc.get("focus_mode") or "deep").strip().lower()
+        if focus_mode not in _VALID_FOCUS_MODES:
+            focus_mode = "deep"
+
+        anim_prop = str(sc.get("animated_prop") or "none").strip().lower()
+        if anim_prop not in _VALID_ANIM_PROPS:
+            anim_prop = "none"
+
+        cam_raw = sc.get("camera") if isinstance(sc.get("camera"), dict) else {}
+        cam_eff = str(cam_raw.get("effect") or "slow_push_in").strip().lower()
+        if cam_eff not in _VALID_CAM_EFFECTS:
+            cam_eff = "slow_push_in"
+        cam = {
+            "effect": cam_eff,
+            "intensity": round(_clamp_f(cam_raw.get("intensity"), 0.04, 0.28, 0.11), 3),
+            "dutch_deg": round(_clamp_f(cam_raw.get("dutch_deg"), -12.0, 12.0, 0.0), 2),
+        }
+
+        lit_raw = sc.get("lighting") if isinstance(sc.get("lighting"), dict) else {}
+        flash_val = lit_raw.get("impact_flash_at_sec")
+        lit = {
+            "fog_density": round(_clamp_f(lit_raw.get("fog_density"), 0.0, 0.7, 0.22), 3),
+            "flashlight_sweep": bool(lit_raw.get("flashlight_sweep", False)),
+            "darkness_level": round(_clamp_f(lit_raw.get("darkness_level"), 0.0, 0.7, 0.16), 3),
+            "impact_flash_at_sec": round(_clamp_f(flash_val, 0.05, 5.0, 0.45), 2) if flash_val is not None else None,
+        }
+
+        trans = str(sc.get("transition_in") or ("fade_black" if idx == 0 else "whip_pan")).strip().lower()
+        if trans not in _VALID_TRANSITIONS:
+            trans = "fade_black" if idx == 0 else "whip_pan"
+
+        chars_out: list[dict[str, Any]] = []
+        for ch in (sc.get("characters") or []):
+            if not isinstance(ch, dict):
+                continue
+            cid = sanitize_episode_stem(str(ch.get("char_id") or "juan").lower()) or "juan"
+            pos = str(ch.get("position") or "center").strip().lower()
+            if pos not in _VALID_POS:
+                pos = "center"
+            end_pos_raw = ch.get("end_position")
+            end_pos = str(end_pos_raw).strip().lower() if end_pos_raw is not None else None
+            if end_pos not in _VALID_POS:
+                end_pos = None
+            expr = str(ch.get("expression") or "dread").strip().lower()
+            if expr not in _VALID_EXPRS:
+                expr = "dread"
+            eye = str(ch.get("eye_target") or "look_camera").strip().lower()
+            if eye not in _VALID_EYES:
+                eye = "look_camera"
+            prop = str(ch.get("prop") or "none").strip().lower()
+            if prop not in _VALID_PROPS:
+                prop = "none"
+            act = str(ch.get("action") or "idle_breathe").strip().lower()
+            if act not in _VALID_ACTIONS:
+                act = "idle_breathe"
+            fac = str(ch.get("facing") or "three_quarter_right").strip().lower()
+            if fac not in _VALID_FACINGS:
+                fac = "three_quarter_right"
+            end_sc_raw = ch.get("end_scale")
+            chars_out.append(
+                {
+                    "char_id": cid,
+                    "position": pos,
+                    "end_position": end_pos,
+                    "scale": round(_clamp_f(ch.get("scale"), 0.35, 2.4, 0.92), 2),
+                    "end_scale": round(_clamp_f(end_sc_raw, 0.35, 2.4, 1.0), 2) if end_sc_raw is not None else None,
+                    "expression": expr,
+                    "eye_target": eye,
+                    "prop": prop,
+                    "action": act,
+                    "facing": fac,
+                    "flip_x": bool(ch.get("flip_x", False)),
+                }
+            )
+
+        sfx_out: list[dict[str, Any]] = []
+        for tr in (sc.get("sfx_triggers") or []):
+            if not isinstance(tr, dict):
+                continue
+            sfx_out.append(
+                {
+                    "sfx_id": _coerce_sfx(str(tr.get("sfx_id") or "")),
+                    "offset_sec": round(_clamp_f(tr.get("offset_sec"), 0.0, 4.0, 0.15), 2),
+                    "gain_db": round(_clamp_f(tr.get("gain_db"), -36.0, 3.0, -5.5), 1),
+                }
+            )
+
+        dlg_out: list[dict[str, Any]] = []
+        for ln in (sc.get("dialogue") or []):
+            if not isinstance(ln, dict):
+                continue
+            txt = str(ln.get("text") or "").strip()[:480]
+            if not txt:
+                continue
+            sp = str(ln.get("speaker") or "narrator").strip()[:60]
+            deliv = str(ln.get("delivery") or "baritone").strip().lower()
+            if deliv not in ("baritone", "urgent", "whisper"):
+                deliv = "baritone"
+            is_narr = ln.get("is_narrator")
+            if is_narr is None:
+                is_narr = sp.lower() == "narrator" or bool(re.search(r"(?i)\b(you|your)\b", txt))
+            elif sp.lower() == "narrator":
+                is_narr = True
+            dlg_out.append(
+                {
+                    "speaker": sp,
+                    "text": txt,
+                    "delivery": deliv,
+                    "is_narrator": bool(is_narr),
+                    "whisper_silence_cut": bool(ln.get("whisper_silence_cut", deliv == "whisper")),
+                    "red_keywords": [str(k) for k in (ln.get("red_keywords") or []) if str(k).strip()][:4],
+                    "cyan_keywords": [str(k) for k in (ln.get("cyan_keywords") or []) if str(k).strip()][:3],
+                    "amber_keywords": [str(k) for k in (ln.get("amber_keywords") or []) if str(k).strip()][:3],
+                    "voice": "default",
+                    "speed": round(_clamp_f(ln.get("speed"), 0.80, 1.35, 1.02), 2),
+                    "pause_after_sec": round(_clamp_f(ln.get("pause_after_sec"), 0.0, 1.5, 0.12), 2),
+                }
+            )
+        if not dlg_out:
+            continue
+
+        ec_raw = sc.get("ending_choice") if isinstance(sc.get("ending_choice"), dict) else {}
+        ec_enabled = bool(ec_raw.get("enabled", False))
+        ec = {
+            "enabled": ec_enabled,
+            "option_a_label": str(ec_raw.get("option_a_label") or "[A] CHOICE A").strip()[:62],
+            "option_b_label": str(ec_raw.get("option_b_label") or "[B] CHOICE B").strip()[:62],
+            "cta_text": str(ec_raw.get("cta_text") or "COMMENT A OR B").strip()[:34],
+            "option_a_trigger_word": str(ec_raw.get("option_a_trigger_word") or "salt").strip()[:30],
+            "option_b_trigger_word": str(ec_raw.get("option_b_trigger_word") or "sprint").strip()[:30],
+            "sting_tail_sec": round(_clamp_f(ec_raw.get("sting_tail_sec"), 0.90, 2.5, 1.25), 2),
+            "panel_a_prompt": str(ec_raw.get("panel_a_prompt") or "")[:580],
+            "panel_b_prompt": str(ec_raw.get("panel_b_prompt") or "")[:580],
+        }
+
+        cleaned.append(
+            {
+                "scene_id": sid,
+                "background": bg,
+                "shot_type": shot_type,
+                "focus_mode": focus_mode,
+                "animated_prop": anim_prop,
+                "image_prompt": str(sc.get("image_prompt") or "")[:780],
+                "action_prompt": "",
+                "ambient_sfx": "rain_ambience.wav",
+                "ambient_gain_db": -20.0,
+                "drone_sfx": "horror_drone_low.wav",
+                "drone_gain_db": -20.0,
+                "riser_swell": bool(sc.get("riser_swell", shot_type == "low_angle_reveal")),
+                "camera": cam,
+                "lighting": lit,
+                "ending_choice": ec,
+                "transition_in": trans,
+                "sfx_triggers": sfx_out,
+                "characters": chars_out,
+                "dialogue": dlg_out,
+            }
+        )
+    return cleaned
 
 
 def _detect_episode_cast(raw_beats: list[str]) -> tuple[str, str]:
@@ -428,22 +663,88 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
         else:
             delivery, speed, pause = "baritone", 1.01, 0.15
 
-        # Characters using consistent episode cast!
+        # Animated moving environment prop matching spoken action
+        if "blanket" in body_lower:
+            animated_prop = "twitching_blanket_hand"
+        elif "mirror" in body_lower or "reflection" in body_lower:
+            animated_prop = "mirror_shadow_pass"
+        elif "lamp" in body_lower or "dome" in body_lower or "bulb" in body_lower or "light" in body_lower:
+            animated_prop = "swinging_lamp"
+        elif "rain" in body_lower or "glass" in body_lower or "window" in body_lower:
+            animated_prop = "dripping_glass"
+        else:
+            animated_prop = "swinging_lamp" if idx % 4 == 0 else "none"
+
+        # Characters using consistent episode cast with REAL 2D locomotion & facing!
         characters: list[dict[str, Any]]
         if is_jumpscare and monster:
-            characters = [{"char_id": monster, "position": "center", "scale": 1.18, "expression": "wide_panic", "eye_target": "look_camera", "prop": "none"}]
+            characters = [
+                {
+                    "char_id": monster,
+                    "position": "center",
+                    "end_position": "center",
+                    "scale": 0.56,
+                    "end_scale": 1.38,
+                    "expression": "wide_panic",
+                    "eye_target": "look_camera",
+                    "prop": "none",
+                    "action": "drop_lunge",
+                    "facing": "front",
+                }
+            ]
         elif has_ab_dilemma:
+            characters = []
+        elif animated_prop in ("twitching_blanket_hand", "mirror_shadow_pass"):
+            # Let the moving 2D prop shine unobstructed in macro inserts
             characters = []
         elif is_split:
             characters = [
-                {"char_id": lead_female, "position": "left", "scale": 0.90, "expression": "dread", "eye_target": "look_left", "prop": "none"},
-                {"char_id": lead_male, "position": "right", "scale": 0.90, "expression": "dread", "eye_target": "look_right", "prop": lead_prop},
+                {"char_id": lead_female, "position": "left", "end_position": "left", "scale": 0.84, "end_scale": 0.90, "expression": "dread", "eye_target": "look_right", "prop": "warning_hand", "action": "crouch_hide", "facing": "three_quarter_right"},
+                {"char_id": lead_male, "position": "right", "end_position": "right", "scale": 0.84, "end_scale": 0.94, "expression": "dread", "eye_target": "look_left", "prop": lead_prop, "action": "sweep_flashlight" if lead_prop == "flashlight" else "turn_look", "facing": "three_quarter_left"},
             ]
         elif is_whisper:
-            characters = [{"char_id": speaker if speaker != "narrator" else lead_female, "position": "center", "scale": 1.02, "expression": "whisper_tense", "eye_target": "look_up_roof", "prop": "warning_hand"}]
+            characters = [
+                {
+                    "char_id": speaker if speaker != "narrator" else lead_female,
+                    "position": "center",
+                    "end_position": "left",
+                    "scale": 0.95,
+                    "end_scale": 1.06,
+                    "expression": "whisper_tense",
+                    "eye_target": "look_up_roof",
+                    "prop": "warning_hand",
+                    "action": "crouch_hide",
+                    "facing": "three_quarter_right",
+                }
+            ]
         else:
             active_char = speaker if speaker != "narrator" else lead_male
-            characters = [{"char_id": active_char, "position": "center", "scale": 1.0, "expression": "wide_panic" if is_named_dialogue else "dread", "eye_target": "look_left" if idx % 2 else "look_right", "prop": "warning_hand" if is_named_dialogue else lead_prop}]
+            if idx == 0:
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = "walk_in_left", "left", "center", 0.78, 0.94, "three_quarter_right"
+            elif any(k in body_lower for k in ("step inside", "walk", "approached", "moved")):
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = "walk_forward", "center", "center", 0.74, 1.08, "back_three_quarter"
+            elif any(k in body_lower for k in ("stumble", "back", "stopped dead", "freeze", "retreat")):
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = "step_back_recoil", "center", "left", 1.02, 0.90, "three_quarter_right"
+            elif any(k in body_lower for k in ("beam", "flashlight", "cuts across", "search")):
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = "sweep_flashlight", "left", "center", 0.92, 0.96, "three_quarter_right"
+            elif any(k in body_lower for k in ("run", "sprint", "bolt")):
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = "sprint", "left", "right", 0.88, 0.94, "three_quarter_right"
+            else:
+                ch_act, pos_s, pos_e, sc_s, sc_e, fac = ("turn_look", "center", "center", 0.90, 0.98, "three_quarter_left") if idx % 2 else ("walk_forward", "left", "center", 0.82, 0.96, "three_quarter_right")
+            characters = [
+                {
+                    "char_id": active_char,
+                    "position": pos_s,
+                    "end_position": pos_e,
+                    "scale": sc_s,
+                    "end_scale": sc_e,
+                    "expression": "wide_panic" if is_named_dialogue else "dread",
+                    "eye_target": "look_left" if idx % 2 else "look_right",
+                    "prop": "warning_hand" if is_named_dialogue else lead_prop,
+                    "action": ch_act,
+                    "facing": fac,
+                }
+            ]
 
         # Varied 8-angle cinema shot grammar & focus modes (never repeat shot_type twice!)
         if has_ab_dilemma:
@@ -503,8 +804,8 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
             cyan_kws = [a_trig]
             amber_kws = [b_trig]
             env_ctx = _BG_ENV_DESC.get(bg, bg.replace("_", " "))
-            pa_prompt = f"dramatic 3D horror action shot with bright cyan rim lighting, terrified Filipino survivor {opt_a} inside {env_ctx}, wet rain reflections"
-            pb_prompt = f"dramatic 3D horror action shot with glowing amber rim lighting, panicked Filipino survivor {opt_b} inside {env_ctx}, dynamic motion energy"
+            pa_prompt = f"stylized 3D horror stage background of {opt_a} inside {env_ctx}, bright cyan rim lighting, wet rain reflections, EMPTY 3D stage only, strictly no people or humans"
+            pb_prompt = f"stylized 3D horror stage background of {opt_b} inside {env_ctx}, glowing amber rim lighting, misty atmosphere, EMPTY 3D stage only, strictly no people or humans"
         else:
             a_lbl, b_lbl, a_trig, b_trig, pa_prompt, pb_prompt = "[A] CHOICE A", "[B] CHOICE B", "salt", "sprint", "", ""
 
@@ -532,8 +833,6 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
 
         img_prompt = _build_art_prompt(bg, shot_type, body, characters, monster)
         act_prompt = ""
-        if is_jumpscare or (shot_type in ("low_angle_reveal", "insert_detail") and idx % 3 == 1):
-            act_prompt = f"{img_prompt}, SUDDEN ACTION 1 SECOND LATER: threat lunging sharply closer into foreground light with razor focus and intense crimson highlight"
         exclude_red = set(cyan_kws + amber_kws)
         total_words += len(body.split())
 
@@ -543,6 +842,7 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
                 "background": bg,
                 "shot_type": shot_type,
                 "focus_mode": focus_mode,
+                "animated_prop": animated_prop,
                 "image_prompt": img_prompt,
                 "action_prompt": act_prompt,
                 "ambient_sfx": "rain_ambience.wav",
@@ -601,7 +901,9 @@ def compile_storyboard(sub: StoryboardSubmission, project_root: Path | None = No
                 raw_title = str(llm_data.get("title") or sub.title or "Untitled").strip()[:120]
                 slug = sanitize_episode_stem(raw_title.lower().replace(" ", "_"))[:38].strip("_")
                 ep_stem = sanitize_episode_stem(sub.episode_id) if sub.episode_id else f"night_{sub.night_number:02d}_{slug or 'storyboard'}"
-                scenes = llm_data["scenes"]
+                scenes = _sanitize_llm_script_dict(llm_data["scenes"], sub.night_number)
+                if len(scenes) < 6:
+                    raise ValueError(f"LLM returned too few valid scenes ({len(scenes)}).")
                 # Enforce Law 13 bridge on scene 1 if needed
                 if sub.continues_from_choice in ("A", "B") and scenes[0].get("dialogue"):
                     txt0 = str(scenes[0]["dialogue"][0].get("text", ""))

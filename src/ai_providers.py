@@ -30,12 +30,34 @@ AI_SETTINGS_FILE = "studio_ai_settings.json"
 USER_AGENT = "hatinggabi-studio:0.4:local"
 
 MASTER_HORROR_STYLE = (
-    "Stylized 3D Unreal Engine 5 cinematic horror animation frame, ultra-detailed realistic wet textures, "
-    "strong volumetric practical light source (warm flickering tungsten lamp, crisp flashlight beam, or glowing rim light "
-    "carving bright highlights out of deep midnight shadows), high local contrast, realistic perspective and depth of field, "
-    "rain droplets and drifting mist, authentic Philippine provincial folklore horror thriller atmosphere, "
-    "vertical 9:16 portrait cinema framing, no text, no watermark, no subtitles, no UI, no speech bubbles"
+    "Stylized 3D Blender EEVEE / Unreal animation environment stage render, clean stylized 3D geometry with rich wet textures, "
+    "strong warm amber or cool moonlight volumetric lighting, clear open floor/aisle stage space, shallow depth of field, "
+    "Philippine provincial midnight horror atmosphere, vertical 9:16 composition, "
+    "EMPTY ENVIRONMENT OR OBJECT STAGE ONLY, strictly NO people, NO humans, NO faces, NO characters, no text, no watermark, no UI"
 )
+
+_PERSON_PHRASE_RE = re.compile(
+    r"(?i)(?:,?\s*(?:subject|featuring)\s*:[^,.]*|"
+    r"\b(?:young\s+)?(?:filipino|filipina)\s+(?:man|woman|survivor|girl|boy|person)[^,.]*|"
+    r"\bterrified\s+survivor[^,.]*|"
+    r"\bpanicked\s+survivor[^,.]*|"
+    r"\bhands?\s+gripping[^,.]*|"
+    r"\bclose-up\s+on\s+terrified\s+(?:eyes|face)[^,.]*|"
+    r"\bover-the-shoulder[^,.]*)"
+)
+
+
+def _enforce_stage_only_prompt(prompt: str) -> str:
+    """Guarantee FLUX paints an empty stylized 3D stage background (never realistic AI humans)."""
+    cleaned = _PERSON_PHRASE_RE.sub("", prompt)
+    cleaned = re.sub(r"\s*,\s*,+", ", ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.")
+    if not cleaned:
+        cleaned = "empty dark rain-soaked Philippine provincial bus aisle at midnight, warm amber dome lamp, wet reflections"
+    suffix = "empty 3D stage background only, strictly no humans or people in frame"
+    if "no humans" not in cleaned.lower():
+        cleaned = f"{cleaned}, {suffix}"
+    return cleaned
 
 _SECRET_FIELDS = (
     "gemini_api_key",
@@ -172,7 +194,7 @@ def _build_director_prompt(sub: StoryboardSubmission) -> str:
     choice_rule = ""
     if sub.continues_from_choice in ("A", "B"):
         choice_rule = f'- Scene 1 opening line MUST start with the exact phrase "Since you chose {sub.continues_from_choice}..." (Law 13).'
-    return f"""You are a master 3D horror Shorts cinematographer directing a fast-paced vertical 9:16 Philippine folklore thriller ("Hatinggabi Survival").
+    return f"""You are a hybrid 2.5D horror Shorts director (2D animated characters moving INSIDE stylized 3D-lit environments, Philippine folklore thriller "Hatinggabi Survival").
 Convert the storyboard below into STRICT JSON ONLY with this exact schema:
 {{
   "title": "Short gripping horror title",
@@ -182,11 +204,23 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
       "background": "fallback bg, one of: highway_rusted_jeepney.png, tubuhan_sugarcane_field.png, nipa_hut_tin_roof.png, tin_ceiling_closeup.png, banana_grove_moonlit.png, barred_steel_window.png, barangay_street_lantern.png, sari_sari_midnight.png, cemetery_mausoleum_mist.png, abandoned_ward_corridor.png, provincial_bedroom_kulambo.png, mangrove_river_bridge.png, balete_forest_midnight.png, abandoned_chapel_corridor.png, provincial_highway_fog.png",
       "shot_type": "one of: establishing_wide, pov_dread, insert_detail, over_shoulder, closeup_emotion, medium_action, low_angle_reveal, high_angle_stalk, ab_cliffhanger",
       "focus_mode": "one of: deep, rack_focus_in, shallow_closeup, vignette_pulse",
-      "camera": {{"effect": "one of: slow_push_in, crash_zoom, dolly_zoom_vertigo, orbit_drift, pan_left, pan_right, pan_tilt_up, dutch_tilt, handheld_tremor, jumpscare_lunge", "intensity": 0.14, "dutch_deg": 0.0}},
-      "lighting": {{"fog_density": 0.24, "flashlight_sweep": false, "darkness_level": 0.18, "impact_flash_at_sec": null}},
-      "image_prompt": "35-55 vivid words describing a 3D Unreal-Engine-lit horror frame: EXACT camera lens & angle, practical light source (flickering bus dome lamp, flashlight beam, dashboard glow, moonlight shaft), wet textures, exact consistent survivor clothing/features OR macro prop detail, NO text/letters",
-      "action_prompt": "Leave empty '' on normal shots; on 3-5 key scare/discovery/climax shots ONLY, write 35-50 words keeping the EXACT same camera angle & setting as image_prompt but showing the sudden physical movement 1 second later (e.g. clawed hand emerging, creature lunging closer, eyes snapping open)",
-      "characters": [{{"char_id": "lowercase_name_or_monster", "position": "left|center|right", "scale": 1.0, "expression": "neutral|dread|wide_panic|whisper_tense", "eye_target": "look_camera|look_up_roof|look_left|look_right", "prop": "none|lantern|flashlight|salt_pouch|warning_hand"}}],
+      "animated_prop": "one of: none, swinging_lamp, twitching_blanket_hand, mirror_shadow_pass, dripping_glass",
+      "camera": {{"effect": "one of: slow_push_in, slow_pull_out, pan_left, pan_right, pan_tilt_up, orbit_drift, dolly_zoom_vertigo, crash_zoom, jumpscare_lunge", "intensity": 0.11, "dutch_deg": 0.0}},
+      "lighting": {{"fog_density": 0.22, "flashlight_sweep": false, "darkness_level": 0.16, "impact_flash_at_sec": null}},
+      "image_prompt": "30-45 vivid words describing ONLY the EMPTY stylized 3D environment stage or macro 3D prop (e.g. abandoned Philippine bus aisle with glowing amber lamp, cracked rearview mirror, dark overhead luggage rack). STRICTLY NO people, NO humans, NO faces, NO monsters in image_prompt!",
+      "action_prompt": "",
+      "characters": [{{
+        "char_id": "lowercase_name_or_monster (e.g. juan, maria, tiyanak_shadow, manananggal_shadow, tikbalang_shadow, kapre_shadow, white_lady, aswang_shadow)",
+        "position": "left|center|right",
+        "end_position": "left|center|right or null",
+        "scale": 0.85,
+        "end_scale": 1.05,
+        "facing": "front|three_quarter_left|three_quarter_right|back_three_quarter",
+        "action": "idle_breathe|walk_in_left|walk_in_right|walk_forward|step_back_recoil|crouch_hide|sweep_flashlight|turn_look|point_warn|sprint|stalk_closer|drop_lunge",
+        "expression": "neutral|dread|wide_panic|whisper_tense",
+        "eye_target": "look_camera|look_up_roof|look_left|look_right",
+        "prop": "none|lantern|flashlight|salt_pouch|warning_hand"
+      }}],
       "sfx_triggers": [{{"sfx_id": "one of: hoof_steps.wav, cane_rustle.wav, engine_stall.wav, distant_bell_toll.wav, eerie_cry_echo.wav, tin_roof_scratch.wav, wood_rafter_creak.wav, roof_breach_boom.wav, heavy_knock.wav, heartbeat.wav", "offset_sec": 0.15, "gain_db": -5.0}}],
       "ending_choice": {{
         "enabled": false,
@@ -196,13 +230,13 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
         "option_a_trigger_word": "word",
         "option_b_trigger_word": "word",
         "sting_tail_sec": 1.25,
-        "panel_a_prompt": "vivid 35-word 3D horror action shot of Option A with cool cyan rim light when enabled",
-        "panel_b_prompt": "vivid 35-word 3D horror action shot of Option B with warm amber rim light when enabled"
+        "panel_a_prompt": "EMPTY 3D stage of Option A with cyan rim light, NO people",
+        "panel_b_prompt": "EMPTY 3D stage of Option B with amber rim light, NO people"
       }},
       "dialogue": [{{
         "speaker": "narrator or lowercase character name",
         "is_narrator": true,
-        "text": "6-11 punchy spoken words (keep shots fast: 2.0-3.3 seconds per shot!)",
+        "text": "6-11 punchy spoken words (keep shots brisk: 2.2-3.5s each!)",
         "delivery": "baritone|urgent|whisper",
         "whisper_silence_cut": false,
         "red_keywords": ["1-2 threat/horror words ONLY, NEVER stopwords"],
@@ -216,15 +250,13 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
   ]
 }}
 
-Cinematography Rules (CRITICAL):
-- Direct **14 to 18 fast-cutting shots** (6-11 words per shot, ~2.2-3.3s each, total 115-150 words) so the visual changes every 2-3 seconds!
-- **Literal Visual Matching:** Every spoken phrase MUST show its exact literal visual prop or action (e.g. if narration mentions a cracked bus mirror, use "insert_detail" macro close-up of the cracked mirror reflection; if overhead luggage rack, use "low_angle_reveal" looking up at the dark metal rack).
-- **Dynamic Camera Variety:** Cycle across `establishing_wide`, `pov_dread`, `insert_detail`, `over_shoulder`, `closeup_emotion`, `low_angle_reveal`, `high_angle_stalk`, `medium_action`. NEVER repeat the same `shot_type` or `camera.effect` twice in a row!
-- **High-Contrast Practical Lighting:** Every `image_prompt` MUST specify a bright focal light source (amber tungsten dome bulb, bright white flashlight cone, red brake light glow, lightning rim light) illuminating wet 3D surfaces so frames are NEVER flat dark silhouettes.
-- **Character Visual Lock:** Invent one specific Filipino survivor look (e.g. "young Filipino man in soaked dark-olive rain jacket" / "young Filipina woman in damp teal cardigan with ponytail") and one terrifying folklore creature anatomy, and repeat those exact descriptors in every shot they appear!
-- **Seamless Flow:** Use `zoom_through` when pushing from wide/medium into an `insert_detail` or `closeup_emotion`; use `whip_pan` when shifting look direction; use `glitch_cut` + `impact_flash_at_sec: 0.4` on jump-scares.
-- Keep `"is_narrator": true` on all 2nd-person narration ("you", "your"); set `false` ONLY on quoted in-universe character lines (and set `"delivery": "whisper"`, `"whisper_silence_cut": true` on hushed warning lines).
-- If the story ends with a choice ("Now decide: A or B"), make the final shot `"shot_type": "ab_cliffhanger"` with `ending_choice.enabled=true`, complete un-truncated `[A]`/`[B]` labels (<=42 chars), and vivid `panel_a_prompt` + `panel_b_prompt`.
+CRITICAL RULES:
+- Direct **13 to 16 brisk shots** (total ~115-150 words).
+- **EMPTY 3D STAGES ONLY:** NEVER put humans, faces, bodies, or monsters inside `image_prompt`, `panel_a_prompt`, or `panel_b_prompt`! Our animated 2D actors & monsters are composited live onto those 3D stages! Leave `action_prompt` as `""`.
+- **REAL MOVEMENT IN EVERY SHOT:** Give `characters` active locomotion (`walk_in_left`, `walk_in_right`, `walk_forward`, `sweep_flashlight`, `crouch_hide`, `turn_look`, `point_warn`, `step_back_recoil`, `sprint`, `stalk_closer`, `drop_lunge`) with varied `facing`, `end_position`, and `end_scale`. On environment/detail shots, set `animated_prop` (`swinging_lamp`, `twitching_blanket_hand`, `mirror_shadow_pass`, or `dripping_glass`).
+- **SMOOTH CAMERA GLIDES:** Prefer `slow_push_in`, `slow_pull_out`, `pan_left`, `pan_right`, `pan_tilt_up`, `orbit_drift`, `dolly_zoom_vertigo`. Use `crash_zoom`/`jumpscare_lunge` + `impact_flash_at_sec: 0.45` ONLY on real monster scare beats!
+- Keep `"is_narrator": true` on all 2nd-person narration ("you", "your"); set `false` ONLY on quoted character speech (with `"delivery": "whisper"` and `"whisper_silence_cut": true` on hushed warnings).
+- If the story ends with a choice ("Now decide: A or B"), make the final shot `"shot_type": "ab_cliffhanger"` with `ending_choice.enabled=true`, complete `[A]`/`[B]` labels (<=42 chars), and empty-stage `panel_a_prompt` + `panel_b_prompt`.
 {choice_rule}
 
 Title hint: {sub.title or "Untitled"}
@@ -264,20 +296,33 @@ def direct_storyboard_with_llm(sub: StoryboardSubmission, settings: AISettings) 
             if provider == "gemini" and settings.gemini_api_key.strip():
                 for model in FREE_GEMINI_TEXT_MODELS:
                     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={settings.gemini_api_key.strip()}"
-                    code, body, _ = _http_json(
-                        url,
-                        {
-                            "contents": [{"parts": [{"text": prompt}]}],
-                            "generationConfig": {"responseMimeType": "application/json", "temperature": 0.45},
-                        },
-                        timeout=30,
-                    )
-                    if code != 200:
-                        continue
-                    parsed = json.loads(body.decode("utf-8"))
-                    txt = _extract_gemini_text(parsed)
-                    if txt.strip():
-                        return json.loads(_strip_json_fences(txt))
+                    for use_think_cfg in (True, False):
+                        gen_cfg: dict[str, Any] = {
+                            "responseMimeType": "application/json",
+                            "temperature": 0.45,
+                            "maxOutputTokens": 6000,
+                        }
+                        if use_think_cfg:
+                            gen_cfg["thinkingConfig"] = {"thinkingBudget": 0}
+                        code, body, _ = _http_json(
+                            url,
+                            {
+                                "contents": [{"parts": [{"text": prompt}]}],
+                                "generationConfig": gen_cfg,
+                            },
+                            timeout=22,
+                        )
+                        if code == 400 and use_think_cfg:
+                            continue
+                        if code != 200:
+                            break
+                        parsed = json.loads(body.decode("utf-8"))
+                        txt = _extract_gemini_text(parsed)
+                        if txt.strip():
+                            data = json.loads(_strip_json_fences(txt))
+                            if isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 8:
+                                return data
+                        break
 
             elif provider == "groq" and settings.groq_api_key.strip():
                 for model in FREE_GROQ_TEXT_MODELS:
@@ -288,33 +333,35 @@ def direct_storyboard_with_llm(sub: StoryboardSubmission, settings: AISettings) 
                             "messages": [{"role": "user", "content": prompt}],
                             "response_format": {"type": "json_object"},
                             "temperature": 0.45,
+                            "max_tokens": 5500,
                         },
                         headers={"Authorization": f"Bearer {settings.groq_api_key.strip()}"},
-                        timeout=30,
+                        timeout=25,
                     )
                     if code != 200:
                         continue
                     parsed = json.loads(body.decode("utf-8"))
                     txt = parsed["choices"][0]["message"]["content"]
                     if txt and txt.strip():
-                        return json.loads(_strip_json_fences(txt))
+                        data = json.loads(_strip_json_fences(txt))
+                        if isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 8:
+                            return data
 
             elif provider == "cloudflare" and settings.cf_account_id.strip() and settings.cf_api_token.strip():
                 url = f"https://api.cloudflare.com/client/v4/accounts/{settings.cf_account_id.strip()}/ai/run/{FREE_CF_TEXT_MODEL}"
                 code, body, _ = _http_json(
                     url,
-                    {"messages": [{"role": "user", "content": prompt}], "temperature": 0.45},
+                    {"messages": [{"role": "user", "content": prompt}], "temperature": 0.45, "max_tokens": 4800},
                     headers={"Authorization": f"Bearer {settings.cf_api_token.strip()}"},
-                    timeout=32,
+                    timeout=28,
                 )
                 if code != 200:
                     continue
                 parsed = json.loads(body.decode("utf-8"))
                 txt = parsed.get("result", {}).get("response", "")
-                if isinstance(txt, dict):
-                    return txt
-                if str(txt).strip():
-                    return json.loads(_strip_json_fences(str(txt)))
+                data = txt if isinstance(txt, dict) else (json.loads(_strip_json_fences(str(txt))) if str(txt).strip() else None)
+                if isinstance(data, dict) and isinstance(data.get("scenes"), list) and len(data["scenes"]) >= 8:
+                    return data
         except Exception:
             continue
     return None
@@ -507,7 +554,8 @@ def generate_dark_horror_art(
     if settings.image_provider not in ("auto", order[0]) and on_status:
         on_status(f"Image provider '{settings.image_provider}' has no key -> falling back to {order[0]}.")
 
-    full_prompt = f"{MASTER_HORROR_STYLE}. Scene: {prompt.strip()}"
+    stage_prompt = _enforce_stage_only_prompt(prompt)
+    full_prompt = f"{MASTER_HORROR_STYLE}. Stage: {stage_prompt}"
     for prov in order:
         raw: bytes | None = None
         try:

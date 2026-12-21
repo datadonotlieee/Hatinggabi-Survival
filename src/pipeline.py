@@ -64,7 +64,7 @@ EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
     "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v4.0-cinema-3d-25d"
+RENDER_CACHE_VERSION = "v5.0-hybrid-2d-in-3d"
 
 
 def _emit(

@@ -1,0 +1,903 @@
+{
+  "episode_id": "night_03_night_3___the_crying_bus_at_3_a_m",
+  "title": "Night 3 \u2014 The Crying Bus at 3 A.M.",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 3,
+  "dawn_countdown_start": "02:00",
+  "continues_from_choice": null,
+  "max_word_cap": 220,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "shot_01_establis",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "establishing_wide",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "low symmetrical wide 3D perspective establishing shot, volumetric light beam cutting through rain mist, rusted abandoned Philippine provincial bus interior at 3 AM, torn vinyl seats, wet puddle aisle, flickering warm amber ceiling dome lamp, rain streaking cracked glass windows, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: 3 A.M. Rain hammers the rusted shell of an abandoned provincial bus outside the barangay.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.13,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "3 A.M. Rain hammers the rusted shell of an abandoned provincial bus outside the barangay.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "rusted"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.3,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_02_medium_a",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "medium_action",
+      "focus_mode": "deep",
+      "image_prompt": "dynamic 35mm 3D medium tracking shot, bright warm practical rim light against deep midnight shadows, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: A flickering amber dome lamp casts long shadows down the wet aisle.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "orbit_drift",
+        "intensity": 0.13,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "A flickering amber dome lamp casts long shadows down the wet aisle.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    },
+    {
+      "scene_id": "shot_03_pov_drea",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "pov_dread",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "first-person POV hands gripping bright white LED flashlight beam slicing into claustrophobic darkness, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: You grip your flashlight and step inside, glass crunching beneath your boots.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_tilt_up",
+        "intensity": 0.13,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": true,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "You grip your flashlight and step inside, glass crunching beneath your boots.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    },
+    {
+      "scene_id": "shot_04_closeup_",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "closeup_emotion",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "tight 85mm 3D close-up on terrified Filipino survivor face with glistening sweat and wide eyes reflecting amber light, shallow depth of field, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipino man in rain-soaked olive field jacket, terrifying 3D Philippine folklore tiyanak with glistening fangs and glowing eyes emerging from shadow, dramatic scene action: From the back seats comes a tiny, desperate baby\u2019s cry.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "dutch_tilt",
+        "intensity": 0.13,
+        "dutch_deg": 3.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "From the back seats comes a tiny, desperate baby\u2019s cry.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.22,
+          "gain_db": -6.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "zoom_through"
+    },
+    {
+      "scene_id": "shot_05_insert_d",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "insert_detail",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "extreme macro 3D object close-up with razor-sharp wet specular detail and dramatic spotlighting, cracked wet rearview mirror inside dark rusted Philippine provincial bus, dashboard glow and rain-streaked windshield behind, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: Your beam cuts across a cracked rearview mirror\u2014and catches a bundled blanket twitching on the seat.",
+      "action_prompt": "extreme macro 3D object close-up with razor-sharp wet specular detail and dramatic spotlighting, cracked wet rearview mirror inside dark rusted Philippine provincial bus, dashboard glow and rain-streaked windshield behind, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: Your beam cuts across a cracked rearview mirror\u2014and catches a bundled blanket twitching on the seat., SUDDEN ACTION 1 SECOND LATER: threat lunging sharply closer into foreground light with razor focus and intense crimson highlight",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.13,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_right",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Your beam cuts across a cracked rearview mirror\u2014and catches a bundled blanket twitching on the seat.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 1.6,
+      "transition_in": "zoom_through"
+    },
+    {
+      "scene_id": "shot_06_over_sho",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "over_shoulder",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "claustrophobic over-the-shoulder 3D camera angle behind soaked survivor staring toward threat in the shadows, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: Suddenly, the crying stops dead.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_left",
+        "intensity": 0.13,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Suddenly, the crying stops dead.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "dead"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.22,
+          "gain_db": -6.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    },
+    {
+      "scene_id": "shot_07_whisper",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "closeup_emotion",
+      "focus_mode": "vignette_pulse",
+      "image_prompt": "tight 85mm 3D close-up on terrified Filipino survivor face with glistening sweat and wide eyes reflecting amber light, shallow depth of field, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipina woman in soaked dark-teal cardigan with dark ponytail, dramatic scene action: Don\u2019t look at the floor. Something just crawled under our seat.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "dolly_zoom_vertigo",
+        "intensity": 0.14,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": true,
+        "darkness_level": 0.28,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "center",
+          "scale": 1.02,
+          "expression": "whisper_tense",
+          "eye_target": "look_up_roof",
+          "prop": "warning_hand",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Don\u2019t look at the floor. Something just crawled under our seat.",
+          "delivery": "whisper",
+          "is_narrator": false,
+          "whisper_silence_cut": true,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 0.94,
+          "pause_after_sec": 0.22
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.15,
+          "gain_db": -7.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "zoom_through"
+    },
+    {
+      "scene_id": "shot_08_reveal",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: tiyanak shadow, terrifying 3D Philippine folklore tiyanak with glistening fangs and glowing eyes emerging from shadow, dramatic scene action: Silence shatters.",
+      "action_prompt": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: tiyanak shadow, terrifying 3D Philippine folklore tiyanak with glistening fangs and glowing eyes emerging from shadow, dramatic scene action: Silence shatters., SUDDEN ACTION 1 SECOND LATER: threat lunging sharply closer into foreground light with razor focus and intense crimson highlight",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "jumpscare_lunge",
+        "intensity": 0.22,
+        "dutch_deg": -4.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": false,
+        "darkness_level": 0.16,
+        "impact_flash_at_sec": 0.48
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "tiyanak_shadow",
+          "position": "center",
+          "scale": 1.18,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Silence shatters.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.48,
+          "gain_db": -2.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_09_reveal",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "rack_focus_in",
+      "image_prompt": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting, rusted metal overhead luggage rack above torn seats inside dark Philippine provincial bus, cold moonlight and flashlight edge glow, subject: tiyanak shadow, terrifying 3D Philippine folklore tiyanak with glistening fangs and glowing eyes emerging from shadow, dramatic scene action: A fanged, wet-skinned tiyanak lunges from the dark overhead luggage rack, glowing eyes locked straight on you.",
+      "action_prompt": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting, rusted metal overhead luggage rack above torn seats inside dark Philippine provincial bus, cold moonlight and flashlight edge glow, subject: tiyanak shadow, terrifying 3D Philippine folklore tiyanak with glistening fangs and glowing eyes emerging from shadow, dramatic scene action: A fanged, wet-skinned tiyanak lunges from the dark overhead luggage rack, glowing eyes locked straight on you., SUDDEN ACTION 1 SECOND LATER: threat lunging sharply closer into foreground light with razor focus and intense crimson highlight",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "jumpscare_lunge",
+        "intensity": 0.22,
+        "dutch_deg": -4.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": false,
+        "darkness_level": 0.16,
+        "impact_flash_at_sec": 0.48
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "tiyanak_shadow",
+          "position": "center",
+          "scale": 1.18,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "A fanged, wet-skinned tiyanak lunges from the dark overhead luggage rack, glowing eyes locked straight on you.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "tiyanak",
+            "dark",
+            "eyes"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.22,
+          "gain_db": -6.5
+        },
+        {
+          "sfx_id": "roof_breach_boom.wav",
+          "offset_sec": 0.48,
+          "gain_db": -2.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_10_over_sho",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "over_shoulder",
+      "focus_mode": "shallow_closeup",
+      "image_prompt": "claustrophobic over-the-shoulder 3D camera angle behind soaked survivor staring toward threat in the shadows, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: young Filipino man in rain-soaked olive field jacket, dramatic scene action: You stumble back beside the red emergency hammer and the dark aisle exit.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "dutch_tilt",
+        "intensity": 0.13,
+        "dutch_deg": 3.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 1.0,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "flashlight",
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "You stumble back beside the red emergency hammer and the dark aisle exit.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "dark"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.01,
+          "pause_after_sec": 0.15
+        }
+      ],
+      "sfx_triggers": [],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    },
+    {
+      "scene_id": "shot_11_cliffhanger",
+      "background": "highway_rusted_jeepney.png",
+      "shot_type": "ab_cliffhanger",
+      "focus_mode": "deep",
+      "image_prompt": "high-tension 3D thriller split action framing facing imminent supernatural threat, foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, subject: ominous unoccupied foreground detail, dramatic scene action: Now you decide: smash the emergency window, or hurl your flashlight down the aisle.",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "handheld_tremor",
+        "intensity": 0.1,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": true,
+        "option_a_label": "[A] SMASH THE EMERGENCY WINDOW",
+        "option_b_label": "[B] HURL YOUR FLASHLIGHT DOWN THE AISLE",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "smash",
+        "option_b_trigger_word": "hurl",
+        "sting_tail_sec": 1.2,
+        "panel_a_prompt": "dramatic 3D horror action shot with bright cyan rim lighting, terrified Filipino survivor smash the emergency window inside foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, wet rain reflections",
+        "panel_b_prompt": "dramatic 3D horror action shot with glowing amber rim lighting, panicked Filipino survivor hurl your flashlight down the aisle inside foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp, dynamic motion energy"
+      },
+      "lighting": {
+        "fog_density": 0.2,
+        "flashlight_sweep": false,
+        "darkness_level": 0.2,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "OTHER PATH \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Now you decide: smash the emergency window, or hurl your flashlight down the aisle.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [],
+          "cyan_keywords": [
+            "smash"
+          ],
+          "amber_keywords": [
+            "hurl"
+          ],
+          "voice": "default",
+          "speed": 1.05,
+          "pause_after_sec": 0.16
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.2,
+          "gain_db": -5.5
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    }
+  ]
+}

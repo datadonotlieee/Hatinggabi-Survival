@@ -27,7 +27,7 @@ from typing import Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from src.char_rig import render_character_rig
+from src.char_rig import get_flashlight_anchor_norm, render_character_rig
 from src.environments import draw_tin_tear_open_overlay, load_or_build_parallax_planes
 from src.schema import (
     BoundingBoxRecord,
@@ -265,40 +265,35 @@ def _compute_camera_params(
             tilt_deg = 3.5
         zoom = 1.07 + intensity * 0.85 * smooth
     elif eff == "handheld_tremor":
-        zoom = 1.08 + intensity * 0.55
-        amp = 8.0 + intensity * 90.0
-        dx = math.sin(time_sec * 6.1) * amp * 0.65 + math.sin(time_sec * 12.7) * amp * 0.25
-        dy = math.cos(time_sec * 4.7) * amp * 0.52 + math.sin(time_sec * 9.3) * amp * 0.18
-        tilt_deg += math.sin(time_sec * 2.4) * 0.85
+        # Gentle slow cinema float — NO constant jitter/shake!
+        zoom = 1.07 + intensity * 0.45
+        dx = math.sin(time_sec * 1.15) * 9.0
+        dy = math.cos(time_sec * 0.85) * 6.0
+        tilt_deg += math.sin(time_sec * 0.9) * 0.45
     elif eff == "jumpscare_lunge":
-        if progress < 0.52:
-            zoom = 1.02 + (progress / 0.52) * 0.08
+        if progress < 0.48:
+            zoom = 1.02 + (progress / 0.48) * 0.08
         else:
-            p = (progress - 0.52) / 0.48
-            lunge = p ** 2.1
-            zoom = 1.10 + lunge * (0.30 + intensity * 0.95)
-            dx = math.sin(time_sec * 34.0) * 18.0 * lunge
-            dy = math.cos(time_sec * 29.0) * 14.0 * lunge
+            p = (progress - 0.48) / 0.52
+            lunge = p ** 2.0
+            zoom = 1.10 + lunge * (0.28 + intensity * 0.90)
+            dx = math.sin(time_sec * 28.0) * 14.0 * lunge
+            dy = math.cos(time_sec * 23.0) * 10.0 * lunge
     elif eff == "dolly_zoom_vertigo":
-        # Classic horror Vertigo effect: foreground looms in while background warps wide
-        zoom = 1.04 + (0.14 + intensity * 0.85) * smooth
-        dy = (0.5 - smooth) * 44.0
-        tilt_deg += math.sin(progress * math.pi) * 1.8
+        # Classic horror Vertigo glide
+        zoom = 1.04 + (0.14 + intensity * 0.80) * smooth
+        dy = (0.5 - smooth) * 38.0
+        tilt_deg += math.sin(progress * math.pi) * 1.5
     elif eff == "orbit_drift":
-        # 3D arc camera circling subject laterally with counter-parallax
-        zoom = 1.10 + intensity * 0.45 * math.sin(progress * math.pi)
-        dx = (smooth - 0.5) * 165.0
-        dy = math.sin(progress * math.pi) * -28.0
-        tilt_deg += (smooth - 0.5) * 2.2
+        # Smooth lateral 3D drift
+        zoom = 1.10 + intensity * 0.40 * math.sin(progress * math.pi)
+        dx = (smooth - 0.5) * 155.0
+        dy = math.sin(progress * math.pi) * -22.0
+        tilt_deg += (smooth - 0.5) * 1.8
     else:
         zoom = 1.02
 
-    # Continuous organic handheld breathing so NO shot ever feels frozen like a slide
-    if eff != "static":
-        dx += math.sin(time_sec * 1.85 + 0.7) * 5.5 + math.sin(time_sec * 4.3) * 1.8
-        dy += math.cos(time_sec * 1.45 + 0.3) * 4.5 + math.cos(time_sec * 3.7) * 1.5
-
-    # Synced impact recoil shakes (SFX hits!)
+    # Synced impact recoil shakes ONLY on actual SFX / scare hits (< 0.35s)
     for sh in scene.impact_shakes:
         dt = time_sec - sh.offset_sec
         if 0.0 <= dt <= sh.decay_sec:
@@ -309,10 +304,10 @@ def _compute_camera_params(
             tilt_deg += math.sin(dt * 38.0) * 1.9 * decay
 
     flash_t = scene.lighting.impact_flash_at_sec
-    if flash_t is not None and 0.0 <= (time_sec - flash_t) <= 0.34:
-        decay = 1.0 - ((time_sec - flash_t) / 0.34)
-        dx += math.sin(time_sec * 58.0) * 20.0 * decay
-        dy += math.cos(time_sec * 47.0) * 15.0 * decay
+    if flash_t is not None and 0.0 <= (time_sec - flash_t) <= 0.32:
+        decay = 1.0 - ((time_sec - flash_t) / 0.32)
+        dx += math.sin(time_sec * 58.0) * 18.0 * decay
+        dy += math.cos(time_sec * 47.0) * 13.0 * decay
 
     return zoom, dx, dy, tilt_deg
 
@@ -349,56 +344,219 @@ def _perspective_25d_crop(
 
 
 def _build_ai_foreground_plane(ai_rgb: Image.Image) -> Image.Image:
-    """Extract a feathered near-camera 2.5D foreground depth plane (edges + lower ground) in ~15ms."""
+    """Feathered outer-frame 3D occluder keeping center character lane crystal-clear (|nx| < 0.58)."""
     ow, oh = ai_rgb.size
     qw, qh = ow // 4, oh // 4
-    small = np.asarray(ai_rgb.resize((qw, qh), Image.Resampling.BILINEAR), dtype=np.float32)
-    lum = 0.299 * small[:, :, 0] + 0.587 * small[:, :, 1] + 0.114 * small[:, :, 2]
-    # Local structure/edge saliency so foreground frames, seats, pillars & wet floor separate cleanly
-    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
-    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
-    edge = np.clip((gx + gy) / 52.0, 0.0, 1.0)
-
     yy, xx = np.mgrid[0:qh, 0:qw].astype(np.float32)
     nx = (xx / float(max(1, qw - 1))) * 2.0 - 1.0
     ny = yy / float(max(1, qh - 1))
-    # Near-camera perimeter + ground perspective ramp (keeps center subject clean in midground)
-    side_frame = np.clip((np.abs(nx) - 0.62) / 0.38, 0.0, 1.0) ** 1.3
-    ground_ramp = np.clip((ny - 0.72) / 0.28, 0.0, 1.0) ** 1.4
-    top_rafter = np.clip((0.16 - ny) / 0.16, 0.0, 1.0) ** 1.5
-    geom = np.maximum(np.maximum(side_frame * 0.85, ground_ramp * 0.90), top_rafter * 0.65)
-    alpha_q = np.clip(geom * (0.55 + 0.55 * edge) * 215.0, 0.0, 210.0).astype(np.uint8)
+    # Only outer left/right edges (|nx| > 0.74) & very bottom rim (ny > 0.86) overlap characters!
+    side_frame = np.clip((np.abs(nx) - 0.74) / 0.26, 0.0, 1.0) ** 1.5
+    bottom_rim = np.clip((ny - 0.86) / 0.14, 0.0, 1.0) ** 1.5
+    geom = np.maximum(side_frame * 0.82, bottom_rim * 0.75)
+    alpha_q = np.clip(geom * 205.0, 0.0, 205.0).astype(np.uint8)
     alpha_mask = Image.fromarray(alpha_q, mode="L").filter(ImageFilter.GaussianBlur(radius=4)).resize((ow, oh), Image.Resampling.BILINEAR)
     fg = ai_rgb.convert("RGBA")
     fg.putalpha(alpha_mask)
     return fg
 
 
+_IDENTITY_ALPHA_LUT = list(range(256))
+
+
 def _apply_practical_flicker_and_rain(canvas_rgba: Image.Image, scene_t: float, seed_idx: int, is_scare: bool) -> Image.Image:
-    """Animate horror practical light bulb flicker + specular rain/dust streaks so frames feel alive."""
-    # Organic multi-harmonic tungsten bulb flicker
-    flicker = 1.0 + 0.035 * math.sin(scene_t * 13.7 + seed_idx) + 0.025 * math.sin(scene_t * 29.3)
+    """Ultra-fast C-level brightness LUT flicker + specular rain/dust streaks (<1.5ms/frame)."""
+    flicker = 1.0 + 0.032 * math.sin(scene_t * 13.7 + seed_idx) + 0.022 * math.sin(scene_t * 29.3)
     if is_scare and 0.28 <= (scene_t % 1.7) <= 0.36:
-        flicker *= 0.80  # Creepy voltage dip right on tension beat
-    if abs(flicker - 1.0) > 0.012:
-        arr = np.array(canvas_rgba, dtype=np.float32, copy=True)
-        arr[:, :, :3] = np.clip(arr[:, :, :3] * flicker, 0.0, 255.0)
-        canvas_rgba = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+        flicker *= 0.82
+    if abs(flicker - 1.0) > 0.014:
+        rgb_lut = [min(255, int(v * flicker)) for v in range(256)]
+        canvas_rgba = canvas_rgba.point(rgb_lut * 3 + _IDENTITY_ALPHA_LUT)
 
     d = ImageDraw.Draw(canvas_rgba, "RGBA")
-    # Crisp foreground wet rain streaks & floating dust motes catching light
     for i in range(18):
         rx = int((i * 73 + seed_idx * 41 + scene_t * (260.0 + (i % 4) * 35.0)) % (VIDEO_WIDTH + 60)) - 30
         ry = int((i * 131 + scene_t * (880.0 + (i % 3) * 140.0)) % (VIDEO_HEIGHT + 100)) - 50
         alpha = 36 + (i % 4) * 14
         d.line((rx, ry, rx - 14, ry + 48), fill=(215, 232, 255, alpha), width=2)
-    for m in range(12):
-        mx = int((m * 97 + seed_idx * 53 + math.sin(scene_t * 1.3 + m) * 45.0) % VIDEO_WIDTH)
-        my = int((m * 163 - scene_t * 34.0) % VIDEO_HEIGHT)
+    for m in range(10):
+        mx = int((m * 107 + seed_idx * 53 + math.sin(scene_t * 1.3 + m) * 45.0) % VIDEO_WIDTH)
+        my = int((m * 173 - scene_t * 34.0) % VIDEO_HEIGHT)
         ma = int(38 + 26 * abs(math.sin(scene_t * 2.8 + m)))
         r = 2 + (m % 2)
         d.ellipse((mx - r, my - r, mx + r, my + r), fill=(255, 224, 172, ma))
     return canvas_rgba
+
+
+def _draw_animated_scene_prop(canvas_rgba: Image.Image, prop_kind: str, scene_t: float, progress: float) -> Image.Image:
+    """Render genuinely moving 2D environment props inside the 3D stage."""
+    if not prop_kind or prop_kind == "none":
+        return canvas_rgba
+    w, h = VIDEO_WIDTH, VIDEO_HEIGHT
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer, "RGBA")
+
+    if prop_kind == "swinging_lamp":
+        piv_x, piv_y = w * 0.5, 42.0
+        ang = math.radians(math.sin(scene_t * 1.85) * 14.0)
+        cord_len = 250.0
+        lx = piv_x + math.sin(ang) * cord_len
+        ly = piv_y + math.cos(ang) * cord_len
+        # Sweeping warm volumetric light cone extending smoothly off the bottom edge (zero cutoff line!)
+        cone_bot_x = lx + math.sin(ang) * 1120.0
+        d.polygon(
+            [(lx - 42, ly + 22), (lx + 42, ly + 22), (cone_bot_x + 480, h + 60), (cone_bot_x - 480, h + 60)],
+            fill=(255, 206, 112, 32),
+        )
+        d.polygon(
+            [(lx - 24, ly + 22), (lx + 24, ly + 22), (cone_bot_x + 220, h + 60), (cone_bot_x - 220, h + 60)],
+            fill=(255, 224, 148, 24),
+        )
+        # Cord + lamp shade + glowing bulb
+        d.line((piv_x, piv_y, lx, ly), fill=(16, 18, 24, 255), width=8)
+        d.polygon([(lx - 48, ly + 24), (lx - 18, ly - 8), (lx + 18, ly - 8), (lx + 48, ly + 24)], fill=(38, 42, 50, 255), outline=(8, 10, 14, 255), width=6)
+        d.ellipse((lx - 18, ly + 12, lx + 18, ly + 42), fill=(255, 246, 198, 255))
+
+    elif prop_kind == "twitching_blanket_hand":
+        bx, by = w * 0.5, 1180.0
+        heave = math.sin(scene_t * 6.5) * 18.0 + math.sin(scene_t * 14.0) * 6.0
+        # Bold-inked 2D bundled blanket rustling on the seat/floor
+        pts = [
+            (bx - 210, by + 135),
+            (bx - 190, by - 25 - heave * 0.6),
+            (bx - 75, by - 95 - heave),
+            (bx + 65, by - 82 + heave * 0.5),
+            (bx + 195, by - 12 - heave * 0.7),
+            (bx + 220, by + 135),
+        ]
+        d.polygon(pts, fill=(68, 78, 92, 255), outline=(8, 10, 14, 255), width=10)
+        d.line((bx - 110, by - 10 - heave * 0.5, bx + 95, by + 28 + heave * 0.3), fill=(36, 42, 54, 255), width=7)
+        d.line((bx - 150, by + 62, bx + 145, by + 76 - heave * 0.3), fill=(36, 42, 54, 255), width=6)
+        # Pale 3-clawed creeping hand slides out after 32% of shot!
+        if progress > 0.32:
+            reach = min(1.0, (progress - 0.32) / 0.58)
+            hx = bx + 100.0 + reach * 110.0
+            hy = by + 40.0 + math.sin(scene_t * 11.0) * 8.0
+            d.line((bx + 45, by + 56, hx, hy), fill=(176, 184, 192, 255), width=32)
+            d.ellipse((hx - 28, hy - 26, hx + 28, hy + 26), fill=(192, 198, 204, 255), outline=(8, 10, 14, 255), width=7)
+            for ci, c_ang in enumerate((-0.45, 0.0, 0.45)):
+                tx = hx + math.cos(c_ang) * 64.0
+                ty = hy + math.sin(c_ang) * 64.0 - 6.0
+                d.polygon([(hx, hy - 10), (hx, hy + 10), (tx, ty)], fill=(238, 232, 224, 255), outline=(8, 10, 14, 255), width=4)
+
+    elif prop_kind == "mirror_shadow_pass":
+        # Creepy glowing-eyed 2D silhouette gliding across the reflection pane
+        sx = 220.0 + progress * 600.0
+        sy = 780.0 + math.sin(scene_t * 3.1) * 16.0
+        fade_a = int(175 * math.sin(min(1.0, progress) * math.pi))
+        if fade_a > 10:
+            d.ellipse((sx - 74, sy - 98, sx + 74, sy + 64), fill=(10, 12, 18, fade_a))
+            d.rounded_rectangle((sx - 108, sy + 42, sx + 108, sy + 260), radius=48, fill=(10, 12, 18, fade_a))
+            for ex in (sx - 26, sx + 26):
+                d.ellipse((ex - 10, sy - 26, ex + 10, sy - 10), fill=(255, 72, 72, min(255, fade_a + 65)))
+                d.ellipse((ex - 4, sy - 22, ex + 4, sy - 14), fill=(255, 236, 182, min(255, fade_a + 75)))
+        # Sliding raindrops along glass
+        for ri in range(14):
+            rx = 160 + (ri * 57) % 760
+            ry = int((ri * 149 + scene_t * (120 + (ri % 3) * 45)) % 1400) + 180
+            d.ellipse((rx - 4, ry - 8, rx + 4, ry + 8), fill=(204, 232, 255, 110))
+
+    elif prop_kind == "dripping_glass":
+        for ri in range(20):
+            rx = 70 + (ri * 49) % 940
+            ry = int((ri * 113 + scene_t * (140 + (ri % 4) * 55)) % (h - 240)) + 120
+            d.line((rx, ry - 36, rx, ry), fill=(195, 224, 255, 62), width=3)
+            d.ellipse((rx - 5, ry - 6, rx + 5, ry + 8), fill=(224, 240, 255, 128))
+
+    return Image.alpha_composite(canvas_rgba, layer)
+
+
+def _draw_live_flashlight_cone(
+    canvas_rgba: Image.Image,
+    origin_x: float,
+    origin_y: float,
+    aim_deg: float,
+    flicker_t: float,
+) -> Image.Image:
+    """Draw a bright volumetric flashlight cone anchored live to the moving 2D character's hand."""
+    rad = math.radians(aim_deg)
+    ca, sa = math.cos(rad), math.sin(rad)
+    length = 740.0
+    spread = 0.28
+    px1 = origin_x + math.cos(rad - spread) * length
+    py1 = origin_y + math.sin(rad - spread) * length
+    px2 = origin_x + math.cos(rad + spread) * length
+    py2 = origin_y + math.sin(rad + spread) * length
+    mx1 = origin_x + math.cos(rad - spread * 0.55) * (length * 0.72)
+    my1 = origin_y + math.sin(rad - spread * 0.55) * (length * 0.72)
+    mx2 = origin_x + math.cos(rad + spread * 0.55) * (length * 0.72)
+    my2 = origin_y + math.sin(rad + spread * 0.55) * (length * 0.72)
+    pulse = 0.88 + 0.12 * math.sin(flicker_t * 17.0)
+
+    cone = Image.new("RGBA", canvas_rgba.size, (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cone, "RGBA")
+    cd.polygon([(origin_x, origin_y), (px1, py1), (px2, py2)], fill=(238, 246, 255, int(44 * pulse)))
+    cd.polygon([(origin_x, origin_y), (mx1, my1), (mx2, my2)], fill=(255, 248, 212, int(62 * pulse)))
+    cd.ellipse((origin_x - 22, origin_y - 22, origin_x + 22, origin_y + 22), fill=(255, 252, 224, int(190 * pulse)))
+    del ca, sa
+    return Image.alpha_composite(canvas_rgba, cone)
+
+
+def _compute_char_trajectory(
+    placement: CharacterPlacement,
+    progress: float,
+    shot_type: str,
+    base_h: int,
+) -> tuple[float, float, int]:
+    """Compute moving (cx, foot_y, target_h) across a shot so actors ACTUALLY travel inside the 3D world!"""
+    ease = progress * progress * (3.0 - 2.0 * progress)
+    s_x = SLOT_X.get(placement.position, 490.0)
+    e_x = SLOT_X.get(placement.end_position, s_x) if placement.end_position else s_x
+    s_sc = placement.scale
+    e_sc = placement.end_scale if placement.end_scale is not None else s_sc
+    foot_y = 1545.0 if shot_type == "low_angle_reveal" else GROUND_Y
+    act = placement.action
+
+    if act == "walk_in_left":
+        cx = (130.0 if placement.position == "left" else s_x - 250.0) + (490.0 - (130.0 if placement.position == "left" else s_x - 250.0)) * ease
+        sc = s_sc + (e_sc - s_sc) * ease
+    elif act == "walk_in_right":
+        start_r = 890.0 if placement.position == "right" else s_x + 250.0
+        cx = start_r + (490.0 - start_r) * ease
+        sc = s_sc + (e_sc - s_sc) * ease
+    elif act == "walk_forward":
+        cx = s_x + (e_x - s_x) * ease
+        sc = (s_sc * 0.78 if placement.end_scale is None else s_sc) + ((e_sc * 1.10 if placement.end_scale is None else e_sc) - (s_sc * 0.78 if placement.end_scale is None else s_sc)) * ease
+        foot_y = (GROUND_Y - 72.0) + 98.0 * ease
+    elif act == "sprint":
+        cx = 170.0 + 700.0 * progress
+        sc = s_sc + (e_sc - s_sc) * ease
+    elif act == "step_back_recoil":
+        cx = s_x - 105.0 * (1.0 - (1.0 - progress) ** 2.0)
+        sc = s_sc * (1.0 - 0.11 * ease)
+    elif act == "stalk_closer":
+        cx = s_x + (e_x - s_x) * ease
+        sc_0 = s_sc * 0.64 if placement.end_scale is None else s_sc
+        sc_1 = e_sc * 1.24 if placement.end_scale is None else e_sc
+        sc = sc_0 + (sc_1 - sc_0) * (progress ** 1.4)
+        foot_y = 1120.0 + 340.0 * ease
+    elif act == "drop_lunge":
+        lunge_p = progress ** 1.85
+        cx = s_x + (e_x - s_x) * ease
+        sc_0 = s_sc * 0.46 if placement.end_scale is None else s_sc
+        sc_1 = e_sc * 1.38 if placement.end_scale is None else e_sc
+        sc = sc_0 + (sc_1 - sc_0) * lunge_p
+        foot_y = 660.0 + 820.0 * lunge_p
+    else:
+        cx = s_x + (e_x - s_x) * ease
+        sc = s_sc + (e_sc - s_sc) * ease
+
+    shot_mul = (
+        1.42 if (shot_type == "closeup_emotion" and not placement.char_id.endswith("_shadow"))
+        else (0.82 if shot_type == "establishing_wide" else 1.0)
+    )
+    th = max(80, int(round(base_h * sc * shot_mul)))
+    return cx, foot_y, th
 
 
 def _blend_intershot_transition(
@@ -801,9 +959,25 @@ def _draw_ab_choice_panel(
     low = label.lower()
 
     if ai_art_img is not None:
-        # Animate gentle 2.5D zoom/pan on bespoke graphic-novel choice artwork
-        zoom = 1.02 + (0.09 if active else 0.0) * (0.5 + 0.5 * math.sin(t * 1.4))
-        img = _subpixel_box_resize(ai_art_img, zoom, math.sin(t * 1.1) * 18.0, 0.0, out_w=w, out_h=h).convert("RGBA")
+        # Hybrid 2D-in-3D A/B ending panel: stylized 3D stage + live animated 2D survivor!
+        zoom = 1.02 + (0.07 if active else 0.0) * (0.5 + 0.5 * math.sin(t * 1.4))
+        img = _subpixel_box_resize(ai_art_img, zoom, math.sin(t * 1.0) * 14.0, 0.0, out_w=w, out_h=h).convert("RGBA")
+        act = "sprint" if any(k in low for k in ("sprint", "run", "bolt", "hurl", "aisle")) else "point_warn"
+        fac = "three_quarter_right" if is_option_a else "three_quarter_left"
+        w_ph = (t * (1.8 if act == "sprint" else 0.8)) % 1.0
+        rig = render_character_rig(
+            char_id=survivor_id,
+            expression="wide_panic" if active else "dread",
+            prop="flashlight" if act == "sprint" else "warning_hand",
+            time_sec=t,
+            action=act,
+            facing=fac,
+            walk_phase=w_ph,
+        )
+        th = int(h * 0.88)
+        tw = max(48, int(round(th * rig.width / float(max(1, rig.height)))))
+        slide_x = (w * 0.24 + math.sin(t * 2.4) * 38.0) if act == "sprint" else (w * 0.5)
+        img.alpha_composite(rig.resize((tw, th), Image.Resampling.BILINEAR), (int(slide_x - tw * 0.5), int(h - th + 36)))
     else:
         # Offline fallback: actual episode environment + context action visual (NEVER hardcoded salt/roof!)
         img = bg_img.copy().convert("RGBA") if bg_img is not None else Image.new("RGBA", (w, h), (10, 14, 24, 255))
@@ -1223,79 +1397,44 @@ def render_single_scene_silent_mp4(
                 if len(raw_buf) == frame_byte_len:
                     last_override_rgb = Image.frombytes("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), raw_buf)
                 canvas = (last_override_rgb.copy() if last_override_rgb is not None else Image.new("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), (8, 12, 20))).convert("RGBA")
-            elif ai_art_over is not None:
-                # 2A. v4 3D-Horror Multi-Plane 2.5D Perspective + Dual-Keyframe Action Morph + Practical Flicker
-                zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
-                yaw_px = max(-22.0, min(22.0, dx * 0.18))
-                pitch_px = max(-18.0, min(18.0, dy * 0.16))
-                bg_zoom = (1.16 - (zoom - 1.0) * 0.35) if scene.camera.effect == "dolly_zoom_vertigo" else (1.01 + (zoom - 1.0) * 0.68)
-
-                # Base 2.5D perspective warp
-                sharp_rgb = _perspective_25d_crop(ai_art_over, bg_zoom, dx * 0.72, dy * 0.72, yaw_px, pitch_px)
-                active_fg_src = ai_art_fg
-
-                # Dual-keyframe physical action morph (Frame A -> Frame B on beat climax!)
-                action_shock = 0.0
-                if ai_act_over is not None and scene_t >= act_trig_sec:
-                    morph_t = min(1.0, (scene_t - act_trig_sec) / 0.16)
-                    punch_z = bg_zoom + 0.08 * math.sin(morph_t * math.pi)
-                    act_rgb = _perspective_25d_crop(ai_act_over, punch_z, dx * 0.80, dy * 0.80, yaw_px * 1.15, pitch_px)
-                    sharp_rgb = act_rgb if morph_t >= 0.99 else Image.blend(sharp_rgb, act_rgb, morph_t)
-                    if morph_t >= 0.5 and ai_act_fg is not None:
-                        active_fg_src = ai_act_fg
-                    if morph_t < 1.0:
-                        action_shock = math.sin(morph_t * math.pi)
-
-                if ai_art_blur is not None and (ai_act_over is None or scene_t < act_trig_sec):
-                    blur_rgb = _subpixel_box_resize(ai_art_blur, bg_zoom, dx * 0.72, dy * 0.72)
-                    if scene.focus_mode == "rack_focus_in" and scene_t < 0.65:
-                        sharp_rgb = Image.blend(blur_rgb, sharp_rgb, min(1.0, scene_t / 0.65))
-                    elif shallow_mask is not None:
-                        sharp_rgb = Image.composite(blur_rgb, sharp_rgb, shallow_mask)
-
-                canvas = sharp_rgb.convert("RGBA")
-                # Composite near-camera 2.5D foreground depth plane moving at 1.65x parallax!
-                if active_fg_src is not None:
-                    fg_zoom = max(1.04, zoom * 1.07)
-                    fg_plane = _subpixel_box_resize(active_fg_src, fg_zoom, dx * 1.65, dy * 1.45)
-                    canvas.alpha_composite(fg_plane, (0, 0))
-
-                if scene_fog_strip is not None:
-                    scroll_x = int(scene_t * 48.0) % VIDEO_WIDTH
-                    canvas.alpha_composite(scene_fog_strip.crop((scroll_x, 0, scroll_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
-                if scene.lighting.flashlight_sweep and scene_dark_overlay is not None:
-                    shift_x = int(round(math.sin(scene_t * 1.65) * 270.0))
-                    canvas.alpha_composite(scene_dark_overlay.crop((320 - shift_x, 0, 320 - shift_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
-                canvas = _apply_practical_flicker_and_rain(canvas, scene_t, scene_index, is_scare_shot)
-                canvas.alpha_composite(vignette_img, (0, 0))
-                eff_flash_t = scene.lighting.impact_flash_at_sec
-                if eff_flash_t is None and action_shock > 0.25:
-                    eff_flash_t = act_trig_sec
-                lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), eff_flash_t, scene_t)
-                canvas = lit_rgb.convert("RGBA")
             else:
-                # 2B. Fast AVX2 3-Plane Parallax Virtual 2D Camera (Offline 2.5D Noir Vector Fallback)
+                # 2. UNIFIED v5 HYBRID 2.5D STAGE: Stylized 3D Stage + Moving Props + Animated 2D Actors + Foreground Occluder!
                 zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
-                if scene.shot_type in ("insert_detail", "pov_dread"):
-                    zoom += 0.06 * progress
-                far_zoom = 1.0 + (zoom - 1.0) * 0.45
-
-                far_frame = _subpixel_box_resize(far_rgb, far_zoom, dx * 0.35, dy * 0.35)
-                mid_frame = _subpixel_box_resize(mid_rgba, zoom, dx, dy)
-                fg_ix = max(0, min(fg_rgba.width - VIDEO_WIDTH, int(round((fg_rgba.width - VIDEO_WIDTH) * 0.5 + dx * 1.55))))
-                fg_iy = max(0, min(fg_rgba.height - VIDEO_HEIGHT, int(round((fg_rgba.height - VIDEO_HEIGHT) * 0.5 + dy * 1.55))))
-                fg_frame = fg_rgba.crop((fg_ix, fg_iy, fg_ix + VIDEO_WIDTH, fg_iy + VIDEO_HEIGHT))
-
-                canvas = far_frame.convert("RGBA")
-                canvas.alpha_composite(mid_frame, (0, 0))
+                if ai_art_over is not None:
+                    bg_zoom = (1.16 - (zoom - 1.0) * 0.35) if scene.camera.effect == "dolly_zoom_vertigo" else (1.01 + (zoom - 1.0) * 0.65)
+                    sharp_rgb = _subpixel_box_resize(ai_art_over, bg_zoom, dx * 0.65, dy * 0.65)
+                    if ai_art_blur is not None:
+                        blur_rgb = _subpixel_box_resize(ai_art_blur, bg_zoom, dx * 0.65, dy * 0.65)
+                        if scene.focus_mode == "rack_focus_in" and scene_t < 0.55:
+                            sharp_rgb = Image.blend(blur_rgb, sharp_rgb, min(1.0, scene_t / 0.55))
+                        elif shallow_mask is not None:
+                            sharp_rgb = Image.composite(blur_rgb, sharp_rgb, shallow_mask)
+                    canvas = sharp_rgb.convert("RGBA")
+                    fg_overlay_src = ai_art_fg
+                else:
+                    if scene.shot_type in ("insert_detail", "pov_dread"):
+                        zoom += 0.05 * progress
+                    far_zoom = 1.0 + (zoom - 1.0) * 0.45
+                    far_frame = _subpixel_box_resize(far_rgb, far_zoom, dx * 0.35, dy * 0.35)
+                    mid_frame = _subpixel_box_resize(mid_rgba, zoom, dx, dy)
+                    canvas = far_frame.convert("RGBA")
+                    canvas.alpha_composite(mid_frame, (0, 0))
+                    fg_overlay_src = None
 
                 if tin_tear_ev is not None:
                     canvas = draw_tin_tear_open_overlay(canvas, scene_t - tin_tear_ev.trigger_sec, VIDEO_WIDTH, VIDEO_HEIGHT)
 
+                # Moving 2D environment prop (swinging lamp, twitching blanket + creeping hand, mirror shadow, rain drips)
+                canvas = _draw_animated_scene_prop(canvas, scene.animated_prop, scene_t, progress)
+
                 lantern_killed = lantern_kill_ev is not None and scene_t >= lantern_kill_ev.trigger_sec
                 smoke_alpha = max(0.0, 1.0 - (scene_t - lantern_kill_ev.trigger_sec) / 1.4) if (lantern_killed and lantern_kill_ev is not None) else 0.0
 
+                # Live moving 2D animated actors & folklore monsters composited INSIDE the 3D world!
                 for char_i, placement in enumerate(scene.characters):
+                    is_monster = placement.char_id.endswith("_shadow") or placement.char_id in ("white_lady",)
+                    if scene.shot_type == "insert_detail" and scene.animated_prop != "none" and not is_monster:
+                        continue
                     is_in_universe = bool(
                         active_line is not None
                         and not active_line.is_narrator
@@ -1305,14 +1444,21 @@ def render_single_scene_silent_mp4(
                     blink = ((global_frame + char_i * 41) % 103) < 4 and not is_in_universe
                     prop_use = "lantern_off" if (lantern_killed and placement.prop == "lantern") else placement.prop
 
-                    # Quantized pose cache (12 Hz motion, 5 mouth buckets) -> ~2.5x faster CPU!
-                    q_t = int((global_t + char_i * 0.45) * 12.0) / 12.0
+                    base_h = 880 if is_monster else CHAR_TARGET_HEIGHT
+                    cx, foot_y, th = _compute_char_trajectory(placement, progress, scene.shot_type, base_h)
+                    cx -= dx * 0.16
+
+                    # Smooth 15 Hz pose cache + 16-step walk cycle on 30fps spatial movement!
+                    w_freq = 2.6 if placement.action == "sprint" else (1.6 if placement.action in ("walk_in_left", "walk_in_right", "walk_forward") else 0.0)
+                    q_wp = round(((scene_t * w_freq) % 1.0) * 16.0) / 16.0 if w_freq > 0 else 0.0
+                    q_t = int((global_t + char_i * 0.45) * 15.0) / 15.0
                     q_m = round(min(1.0, m_amp) * 4.0) / 4.0 if is_in_universe else 0.0
                     q_sm = round(smoke_alpha * 4.0) / 4.0
-                    base_h = 940 if placement.char_id.endswith("_shadow") else CHAR_TARGET_HEIGHT
-                    shot_mul = 1.54 if (scene.shot_type == "closeup_emotion" and not placement.char_id.endswith("_shadow")) else (0.84 if scene.shot_type == "establishing_wide" else (1.20 if (scene.shot_type == "low_angle_reveal" and placement.char_id.endswith("_shadow")) else 1.0))
-                    th = max(64, int(round(base_h * placement.scale * shot_mul)))
-                    cache_key = (placement.char_id, placement.expression, placement.eye_target, prop_use, q_m, is_in_universe, blink, q_t, q_sm, placement.flip_x, th)
+                    cache_key = (
+                        placement.char_id, placement.expression, placement.eye_target, prop_use,
+                        placement.action, placement.facing, q_wp, q_m, is_in_universe, blink,
+                        q_t, q_sm, placement.flip_x, th,
+                    )
                     rig_scaled = _rig_pose_cache.get(cache_key)
                     if rig_scaled is None:
                         rig_img = render_character_rig(
@@ -1325,39 +1471,56 @@ def render_single_scene_silent_mp4(
                             blink=blink,
                             time_sec=q_t,
                             smoke_alpha=q_sm,
+                            action=placement.action,
+                            facing=placement.facing,
+                            walk_phase=q_wp,
                         )
                         if placement.flip_x:
                             rig_img = ImageOps.mirror(rig_img)
                         tw = max(64, int(round(th * (rig_img.width / float(max(1, rig_img.height))))))
                         rig_scaled = rig_img.resize((tw, th), Image.Resampling.BILINEAR)
-                        if len(_rig_pose_cache) < 48:
+                        if len(_rig_pose_cache) < 64:
                             _rig_pose_cache[cache_key] = rig_scaled
 
-                    cx = SLOT_X.get(placement.position, 490.0) - dx * 0.14
                     if placement.char_id == "manananggal_shadow":
                         px = int(round(cx - rig_scaled.width * 0.5))
                         py = int(round(270 + (1.0 - progress) * -60 + math.sin(scene_t * 3.0) * 10))
-                    elif scene.shot_type == "closeup_emotion":
+                    elif scene.shot_type == "closeup_emotion" and not is_monster:
                         px = int(round(cx - rig_scaled.width * 0.5))
-                        py = int(round(1960 - rig_scaled.height))
+                        py = int(round(1920 - rig_scaled.height))
                     else:
                         px = int(round(cx - rig_scaled.width * 0.5))
-                        py = int(round((1545 if scene.shot_type == "low_angle_reveal" else GROUND_Y) - rig_scaled.height))
+                        py = int(round(foot_y - rig_scaled.height))
+
+                    # Attached live volumetric flashlight cone originating from moving hand!
+                    if not is_monster and (prop_use == "flashlight" or placement.action == "sweep_flashlight"):
+                        nx_f, ny_f, aim_d = get_flashlight_anchor_norm(placement.action, placement.facing, q_t, q_wp)
+                        tip_x = px + nx_f * rig_scaled.width
+                        tip_y = py + ny_f * rig_scaled.height
+                        canvas = _draw_live_flashlight_cone(canvas, tip_x, tip_y, aim_d, scene_t)
+
                     canvas.alpha_composite(rig_scaled, (px, py))
 
-                canvas.alpha_composite(fg_frame, (0, 0))
+                # Outer-edge 3D foreground occluder (characters feel INSIDE the 3D stage!)
+                if fg_overlay_src is not None:
+                    fg_zoom = max(1.04, zoom * 1.07)
+                    fg_plane = _subpixel_box_resize(fg_overlay_src, fg_zoom, dx * 1.55, dy * 1.35)
+                    canvas.alpha_composite(fg_plane, (0, 0))
+                else:
+                    fg_ix = max(0, min(fg_rgba.width - VIDEO_WIDTH, int(round((fg_rgba.width - VIDEO_WIDTH) * 0.5 + dx * 1.55))))
+                    fg_iy = max(0, min(fg_rgba.height - VIDEO_HEIGHT, int(round((fg_rgba.height - VIDEO_HEIGHT) * 0.5 + dy * 1.55))))
+                    canvas.alpha_composite(fg_rgba.crop((fg_ix, fg_iy, fg_ix + VIDEO_WIDTH, fg_iy + VIDEO_HEIGHT)), (0, 0))
+
                 if scene_fog_strip is not None:
-                    scroll_x = int(scene_t * 38.0) % VIDEO_WIDTH
+                    scroll_x = int(scene_t * 42.0) % VIDEO_WIDTH
                     canvas.alpha_composite(scene_fog_strip.crop((scroll_x, 0, scroll_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
                 if lantern_killed and killed_dark_overlay is not None:
                     canvas.alpha_composite(killed_dark_overlay, (0, 0))
-                elif scene_dark_overlay is not None:
-                    if scene.lighting.flashlight_sweep:
-                        shift_x = int(round(math.sin(scene_t * 1.45) * 280.0))
-                        left = 320 - shift_x
-                        canvas.alpha_composite(scene_dark_overlay.crop((left, 0, left + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
-                    else:
-                        canvas.alpha_composite(scene_dark_overlay, (0, 0))
+                elif scene_dark_overlay is not None and scene.lighting.flashlight_sweep:
+                    shift_x = int(round(math.sin(scene_t * 1.45) * 260.0))
+                    left = 320 - shift_x
+                    canvas.alpha_composite(scene_dark_overlay.crop((left, 0, left + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
+                canvas = _apply_practical_flicker_and_rain(canvas, scene_t, scene_index, is_scare_shot)
                 canvas.alpha_composite(vignette_img, (0, 0))
                 lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), scene.lighting.impact_flash_at_sec, scene_t)
                 canvas = lit_rgb.convert("RGBA")
@@ -1372,32 +1535,27 @@ def render_single_scene_silent_mp4(
                     rd.rounded_rectangle((58, 248, 58 + bw, 298), radius=14, fill=(10, 14, 24, 224), outline=col, width=4)
                     rd.text((58 + bw * 0.5, 273), lbl, font=badge_font, fill=col, anchor="mm")
 
-                # Side-by-side 40%-dimmed comparison split-screen (zero sliced faces!)
-                if recap_panel_a is not None:
-                    pb_w, pb_h = 420, 1090
-                    pb_far, pb_mid, pb_fg = load_or_build_parallax_planes(scene.background, bg_dir, pb_w, pb_h)
-                    pb_comp = pb_far.convert("RGBA")
-                    pb_comp.alpha_composite(pb_mid, (0, 0))
-                    if scene.characters:
-                        lead_c = scene.characters[0]
-                        pb_rig = render_character_rig(
-                            char_id=lead_c.char_id, expression=lead_c.expression,
-                            eye_target=lead_c.eye_target, prop=lead_c.prop, time_sec=global_t,
-                        )
-                        th_b = 690
-                        tw_b = max(48, int(round(th_b * pb_rig.width / float(max(1, pb_rig.height)))))
-                        pb_comp.alpha_composite(pb_rig.resize((tw_b, th_b), Image.Resampling.BILINEAR), (pb_w // 2 - tw_b // 2, pb_h - th_b - 18))
-                    pb_comp.alpha_composite(pb_fg, (0, 0))
-                    split_bg = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (6, 9, 18, 255))
-                    split_bg.alpha_composite(recap_panel_a, (58, 340))
-                    split_bg.alpha_composite(pb_comp, (496, 340))
-                    sd = ImageDraw.Draw(split_bg, "RGBA")
-                    sd.rounded_rectangle((496, 340, 916, 1430), radius=18, outline=COL_AMBER, width=6)
-                    sd.rounded_rectangle((510, 354, 902, 398), radius=10, fill=(32, 22, 8, 232), outline=COL_AMBER, width=3)
-                    sd.text((706, 376), scene.split_screen.panel_b_label[:24], font=_load_font(20), fill=COL_AMBER, anchor="mm")
-                    canvas = split_bg
+            # 3. Seamless Inter-Shot Transitions & Glitch Cut BEFORE HUD/Captions (FIXES "NIGHT 3HT 3"!)
+            scene_rgb = canvas.convert("RGB")
+            if f_idx == n_frames - 1:
+                last_out_rgb = scene_rgb.copy()
 
-            # 4. Bottom vignette + Signature HUD + Sleek Borderless Captions
+            if scene_index == 0 and scene.transition_in == "fade_black" and f_idx < 7:
+                scene_rgb = Image.blend(Image.new("RGB", scene_rgb.size, (0, 0, 0)), scene_rgb, (f_idx + 1) / 7.0)
+            elif scene_index > 0 and prev_tail_rgb is not None and scene.transition_in in ("whip_pan", "zoom_through") and f_idx < 7:
+                dir_sign = 1 if (scene_index % 2 == 1) else -1
+                scene_rgb = _blend_intershot_transition(prev_tail_rgb, scene_rgb, scene.transition_in, f_idx, 7, dir_sign)
+            elif scene.transition_in == "glitch_cut" and f_idx < 4:
+                arr_g = np.array(scene_rgb, dtype=np.uint8, copy=True)
+                shift_g = 18 * (4 - f_idx)
+                arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], shift_g, axis=1)
+                arr_g[:, :, 2] = np.roll(arr_g[:, :, 2], -shift_g // 2, axis=1)
+                scene_rgb = Image.fromarray(arr_g)
+            if is_last_scene and (n_frames - 1 - f_idx) < 5:
+                scene_rgb = Image.blend(Image.new("RGB", scene_rgb.size, (0, 0, 0)), scene_rgb, (n_frames - f_idx) / 5.0)
+
+            # 4. Crisp, Rock-Steady HUD + Pop Captions composited AFTER scene transitions!
+            canvas = scene_rgb.convert("RGBA")
             canvas.alpha_composite(bottom_grad, (0, VIDEO_HEIGHT - bottom_grad.height))
             canvas.alpha_composite(night_pill_img, (NIGHT_PILL_BOX[0], NIGHT_PILL_BOX[1]))
 
@@ -1411,24 +1569,7 @@ def render_single_scene_silent_mp4(
                 if cap_box is not None:
                     bboxes["caption_box"] = cap_box
 
-            # 5. Seamless Benchmark Transitions (Whip-Pan, Zoom-Through, Glitch, Fade)
             frame_rgb = canvas.convert("RGB")
-            if f_idx == n_frames - 1:
-                last_out_rgb = frame_rgb.copy()
-
-            if scene_index == 0 and scene.transition_in == "fade_black" and f_idx < 7:
-                frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (f_idx + 1) / 7.0)
-            elif scene_index > 0 and prev_tail_rgb is not None and scene.transition_in in ("whip_pan", "zoom_through") and f_idx < 7:
-                dir_sign = 1 if (scene_index % 2 == 1) else -1
-                frame_rgb = _blend_intershot_transition(prev_tail_rgb, frame_rgb, scene.transition_in, f_idx, 7, dir_sign)
-            elif scene.transition_in == "glitch_cut" and f_idx < 4:
-                arr_g = np.array(frame_rgb, dtype=np.uint8, copy=True)
-                shift_g = 18 * (4 - f_idx)
-                arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], shift_g, axis=1)
-                arr_g[:, :, 2] = np.roll(arr_g[:, :, 2], -shift_g // 2, axis=1)
-                frame_rgb = Image.fromarray(arr_g)
-            if is_last_scene and (n_frames - 1 - f_idx) < 5:
-                frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (n_frames - f_idx) / 5.0)
 
             try:
                 proc.stdin.write(frame_rgb.tobytes())

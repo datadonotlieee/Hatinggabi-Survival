@@ -471,9 +471,9 @@ def _synthesize_edge_tts(
     raw_words = text.split()
     tts_text = _prep_text_for_tts(text, multilingual_native=True)
 
-    async def _run() -> list[tuple[str, float, float]]:
+    async def _collect() -> list[tuple[str, float, float]]:
         comm = edge_tts.Communicate(tts_text, voice=voice, rate=rate, pitch=pitch, boundary="WordBoundary")
-        bounds: list[tuple[str, float, float]] = []
+        bounds_loc: list[tuple[str, float, float]] = []
         with open(raw_mp3, "wb") as fp:
             async for chunk in comm.stream():
                 if chunk["type"] == "audio":
@@ -481,10 +481,23 @@ def _synthesize_edge_tts(
                 elif chunk["type"] == "WordBoundary":
                     st = chunk["offset"] / 10_000_000.0
                     dur = chunk["duration"] / 10_000_000.0
-                    bounds.append((chunk["text"], st, st + dur))
-        return bounds
+                    bounds_loc.append((chunk["text"], st, st + dur))
+        return bounds_loc
 
-    bounds = asyncio.run(_run())
+    async def _run_with_retries() -> list[tuple[str, float, float]]:
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                return await asyncio.wait_for(_collect(), timeout=11.0)
+            except Exception as exc:
+                last_exc = exc
+                raw_mp3.unlink(missing_ok=True)
+                if attempt < 2:
+                    await asyncio.sleep(0.35)
+        assert last_exc is not None
+        raise last_exc
+
+    bounds = asyncio.run(_run_with_retries())
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg required to decode edge-tts MP3.")
@@ -713,11 +726,10 @@ def build_episode_audio_plan(
                 if (line.delivery == "whisper" or line.whisper_silence_cut) and line_idx > 0:
                     scene_cursor_sec += 0.20
 
-                # Resilient multi-tier neural voice cascade (Edge Multilingual -> Cloudflare Aura-2 -> Local Kokoro INT8 -> mock)
+                # Episode-consistent single voice engine: switch cleanly ONLY if the chosen engine fails
                 synth_done = False
-                tier_order: list[str]
                 if selected == "edge-tts":
-                    tier_order = ["edge-tts", "cloudflare-aura-2", "kokoro-onnx-int8"]
+                    tier_order = ["edge-tts", "kokoro-onnx-int8"]
                 elif selected == "cloudflare-aura-2":
                     tier_order = ["cloudflare-aura-2", "edge-tts", "kokoro-onnx-int8"]
                 elif selected == "kokoro-onnx-int8":
@@ -767,6 +779,9 @@ def build_episode_audio_plan(
                                 )
                                 used_backend = "kokoro-onnx-int8"
                                 align_backend = "kokoro-sentence-energy-verbatim"
+                                # Lock Kokoro for the remainder of the episode if primary online TTS failed
+                                if selected == "edge-tts" and line_idx == 0 and s_idx == 0:
+                                    selected = "kokoro-onnx-int8"
                                 synth_done = True
                                 break
                     except Exception:

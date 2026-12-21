@@ -41,6 +41,33 @@ DeliveryStyle = Literal["baritone", "urgent", "whisper"]
 ExpressionType = Literal["neutral", "dread", "wide_panic", "whisper_tense", "scared", "alert"]
 EyeTarget = Literal["look_camera", "look_up_roof", "look_left", "look_right"]
 PropType = Literal["none", "lantern", "lantern_off", "flashlight", "salt_pouch", "warning_hand"]
+CharAction = Literal[
+    "idle_breathe",
+    "walk_in_left",
+    "walk_in_right",
+    "walk_forward",
+    "step_back_recoil",
+    "crouch_hide",
+    "sweep_flashlight",
+    "turn_look",
+    "point_warn",
+    "sprint",
+    "stalk_closer",
+    "drop_lunge",
+]
+CharFacing = Literal[
+    "front",
+    "three_quarter_left",
+    "three_quarter_right",
+    "back_three_quarter",
+]
+AnimatedPropKind = Literal[
+    "none",
+    "swinging_lamp",
+    "twitching_blanket_hand",
+    "mirror_shadow_pass",
+    "dripping_glass",
+]
 ShotType = Literal[
     "establishing_wide",
     "medium_action",
@@ -103,7 +130,7 @@ class SFXTrigger(BaseModel):
 
 
 class CharacterPlacement(BaseModel):
-    """2D character placement, layered props, eye-tracking and expression for a beat."""
+    """2D character placement, layered props, eye-tracking, locomotion and facing for a beat."""
 
     char_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     position: Literal["left", "center", "right"] = "center"
@@ -111,6 +138,10 @@ class CharacterPlacement(BaseModel):
     expression: ExpressionType = "neutral"
     eye_target: EyeTarget = "look_camera"
     prop: PropType = "none"
+    action: CharAction = "idle_breathe"
+    facing: CharFacing = "three_quarter_right"
+    end_position: Literal["left", "center", "right"] | None = None
+    end_scale: float | None = Field(default=None, ge=0.25, le=2.8)
     flip_x: bool = False
 
 
@@ -211,6 +242,7 @@ class SceneSpec(BaseModel):
     background: str = Field(..., pattern=r"^[a-zA-Z0-9_.-]+$")
     shot_type: ShotType = "medium_action"
     focus_mode: FocusMode = "deep"
+    animated_prop: AnimatedPropKind = "none"
     image_prompt: str = Field(default="", max_length=800)
     action_prompt: str = Field(default="", max_length=800)
     dawn_timer_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")

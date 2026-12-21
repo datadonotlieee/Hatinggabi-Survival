@@ -177,9 +177,10 @@ def _draw_flashlight(
     draw: ImageDraw.ImageDraw,
     hand_pos: tuple[float, float],
     t: float,
-) -> None:
+    aim_deg: float = -16.0,
+) -> tuple[float, float]:
     hx, hy = hand_pos
-    ang = math.radians(-16.0 + math.sin(t * 2.1) * 9.0)
+    ang = math.radians(aim_deg)
     ca, sa = math.cos(ang), math.sin(ang)
     p1 = (hx - ca * 18, hy - sa * 18)
     p2 = (hx + ca * 56, hy + sa * 56)
@@ -188,7 +189,8 @@ def _draw_flashlight(
     px = p2[0] + ca * 8
     py = p2[1] + sa * 8
     draw.ellipse((px - 18, py - 18, px + 18, py + 18), fill=(62, 72, 86, 255), outline=OUTLINE, width=5)
-    draw.ellipse((px - 10, py - 10, px + 10, py + 10), fill=(255, 244, 198, 245))
+    draw.ellipse((px - 10, py - 10, px + 10, py + 10), fill=(255, 248, 210, 255))
+    return (px + ca * 12, py + sa * 12)
 
 
 def _draw_salt_pouch(draw: ImageDraw.ImageDraw, hand_pos: tuple[float, float]) -> None:
@@ -234,22 +236,61 @@ _FEMALE_PALETTES = [
 
 def _human_palette_for_id(char_id: str) -> tuple[bool, tuple, tuple, tuple, tuple, tuple, tuple, tuple, tuple]:
     cid = char_id.lower().strip()
+    # High-contrast Spike-Effect-inspired cartoon skin tones so 2D faces POP unmistakably on dark 3D stages!
+    skin_hi = (242, 224, 204, 255)
+    skin_hi_sh = (204, 174, 150, 255)
+    skin_f = (246, 228, 212, 255)
+    skin_f_sh = (208, 178, 156, 255)
     if cid == "juan":
-        return (False, *_MALE_PALETTES[0][:2], (22, 26, 36, 255), _MALE_PALETTES[0][2], (206, 158, 122, 255), (164, 118, 86, 255), (20, 19, 25, 255), (124, 232, 255, 92))
+        return (False, (58, 92, 68, 255), (34, 56, 42, 255), (22, 26, 36, 255), (255, 198, 86, 255), skin_hi, skin_hi_sh, (22, 20, 26, 255), (124, 232, 255, 165))
     if cid == "pedro":
-        return (False, *_MALE_PALETTES[1][:2], (24, 28, 34, 255), _MALE_PALETTES[1][2], (196, 146, 112, 255), (154, 110, 80, 255), (24, 20, 20, 255), (242, 198, 102, 92))
+        return (False, (46, 76, 114, 255), (28, 46, 72, 255), (24, 28, 34, 255), (255, 198, 86, 255), skin_hi, skin_hi_sh, (26, 22, 22, 255), (255, 206, 112, 165))
     if cid == "maria":
-        return (True, *_FEMALE_PALETTES[0][:2], (28, 34, 48, 255), _FEMALE_PALETTES[0][2], (216, 170, 138, 255), (172, 128, 98, 255), (28, 20, 24, 255), (255, 196, 128, 96))
+        return (True, (148, 48, 66, 255), (96, 30, 44, 255), (28, 34, 48, 255), (255, 204, 128, 255), skin_f, skin_f_sh, (26, 19, 24, 255), (255, 212, 148, 170))
     if cid == "clara":
-        return (True, *_FEMALE_PALETTES[1][:2], (22, 28, 38, 255), _FEMALE_PALETTES[1][2], (218, 172, 140, 255), (174, 130, 100, 255), (22, 18, 24, 255), (124, 232, 255, 96))
+        return (True, (40, 102, 118, 255), (24, 62, 74, 255), (22, 28, 38, 255), (124, 232, 255, 255), skin_f, skin_f_sh, (22, 18, 24, 255), (124, 232, 255, 175))
     is_fem = cid in _FEMALE_SURVIVORS or (cid.endswith(("a", "ia", "na", "ra")) and cid not in ("joshua", "kuya"))
     hval = sum((i + 1) * ord(ch) for i, ch in enumerate(cid))
     pool = _FEMALE_PALETTES if is_fem else _MALE_PALETTES
     coat, coat_dark, accent = pool[hval % len(pool)]
-    skin_tone = [(208, 160, 124, 255), (218, 172, 140, 255), (192, 142, 108, 255)][hval % 3]
-    skin_sh = (max(0, skin_tone[0] - 42), max(0, skin_tone[1] - 40), max(0, skin_tone[2] - 36), 255)
+    skin_tone = [(242, 224, 204, 255), (246, 228, 212, 255), (234, 210, 188, 255)][hval % 3]
+    skin_sh = (max(0, skin_tone[0] - 40), max(0, skin_tone[1] - 48), max(0, skin_tone[2] - 52), 255)
     hair_col = [(20, 18, 24, 255), (30, 22, 22, 255), (24, 24, 30, 255)][hval % 3]
-    return (is_fem, coat, coat_dark, (24, 28, 38, 255), accent, skin_tone, skin_sh, hair_col, (accent[0], accent[1], accent[2], 92))
+    return (is_fem, coat, coat_dark, (24, 28, 38, 255), accent, skin_tone, skin_sh, hair_col, (accent[0], accent[1], accent[2], 165))
+
+
+def _facing_yaw(facing: str, action: str, time_sec: float) -> float:
+    if action == "turn_look":
+        return 0.68 * math.cos(time_sec * 1.9)
+    if facing == "three_quarter_left":
+        return -0.62
+    if facing == "three_quarter_right":
+        return 0.62
+    if facing == "back_three_quarter":
+        return 0.90
+    return 0.0
+
+
+def _flashlight_aim_deg(action: str, facing: str, time_sec: float) -> float:
+    if action == "sweep_flashlight":
+        return -8.0 + math.sin(time_sec * 2.3) * 28.0
+    if facing == "three_quarter_left":
+        return -155.0 + math.sin(time_sec * 2.1) * 8.0
+    return -18.0 + math.sin(time_sec * 2.1) * 8.0
+
+
+def get_flashlight_anchor_norm(action: str, facing: str, time_sec: float, walk_phase: float = 0.0) -> tuple[float, float, float]:
+    """Return normalized (x_frac, y_frac, aim_deg) of a human rig's flashlight tip for live volumetric beam anchoring."""
+    del walk_phase
+    crouch = 112.0 if action == "crouch_hide" else 0.0
+    torso_top = 418.0 + crouch
+    hx = HUMAN_W * 0.5 + (178.0 if facing != "three_quarter_left" else -152.0)
+    hy = torso_top + 92.0
+    aim_deg = _flashlight_aim_deg(action, facing, time_sec)
+    ang = math.radians(aim_deg)
+    tx = hx + math.cos(ang) * 76.0
+    ty = hy + math.sin(ang) * 76.0
+    return (tx / HUMAN_W, ty / HUMAN_H, aim_deg)
 
 
 def _render_human_rig(
@@ -262,261 +303,278 @@ def _render_human_rig(
     blink: bool,
     time_sec: float,
     smoke_alpha: float = 0.0,
+    action: str = "idle_breathe",
+    facing: str = "three_quarter_right",
+    walk_phase: float = 0.0,
 ) -> Image.Image:
     w, h = HUMAN_W, HUMAN_H
     expr = normalize_expression(expression)
     is_female, coat, coat_dark, inner_shirt, accent, skin, skin_shadow, hair, rim = _human_palette_for_id(char_id)
     phase = 0.0 if not is_female else 1.7
     breath = math.sin(time_sec * 2.25 + phase)
+    yaw = _facing_yaw(facing, action, time_sec)
+    is_back = facing == "back_three_quarter" and action != "turn_look"
 
-    # Terror jitter on wide_panic
-    jx = math.sin(time_sec * 47.0) * 2.4 if expr == "wide_panic" else (math.sin(time_sec * 18.0) * 0.8 if expr == "whisper_tense" else 0.0)
-    jy = math.cos(time_sec * 53.0) * 1.8 if expr == "wide_panic" else 0.0
-    bob = breath * 4.5 + jy
+    is_walking = action in ("walk_in_left", "walk_in_right", "walk_forward", "sprint")
+    is_sprint = action == "sprint"
+    is_crouch = action == "crouch_hide"
+    is_recoil = action == "step_back_recoil"
+
+    stride = walk_phase * math.pi * 2.0
+    leg_amp = (1.15 if is_sprint else 0.72) if is_walking else 0.0
+    walk_bob = -abs(math.sin(stride)) * (26.0 if is_sprint else 15.0) if is_walking else 0.0
+    crouch_drop = 112.0 if is_crouch else 0.0
+    lean_x = (36.0 if is_sprint else (14.0 if is_walking else (-34.0 if is_recoil else 0.0))) * (1.0 if yaw >= -0.05 else -1.0)
+
+    # Subtle micro-jitter ONLY on wide_panic
+    jx = math.sin(time_sec * 42.0) * 2.0 if expr == "wide_panic" else 0.0
+    jy = math.cos(time_sec * 47.0) * 1.4 if expr == "wide_panic" else 0.0
+    bob = breath * 4.5 + walk_bob + crouch_drop + jy
     cx = w * 0.5 + jx
+    hcx = cx + lean_x * 0.75  # head center shifts slightly with sprint/recoil lean
 
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # 1. Female back hair (side-swept loose ponytail strictly BEHIND head/shoulders)
+    # 1. Female back hair (ponytail shifts dynamically opposite facing yaw!)
     if is_female:
-        sway = math.sin(time_sec * 1.9 + phase) * 5.0
-        # Back shoulder-length volume framing high sides of head/ears only
+        sway = math.sin(time_sec * 2.4 + phase) * 8.0 + (-14.0 if is_sprint else 0.0)
+        pt_side = -1.0 if yaw > 0.15 else 1.0
         draw.polygon(
             [
-                (cx - 122, 182 + bob),
-                (cx - 144 + sway * 0.4, 348 + bob),
-                (cx - 118 + sway * 0.5, 434 + bob),
-                (cx - 88, 382 + bob),
-                (cx - 72, 260 + bob),
+                (hcx + pt_side * 76, 170 + bob),
+                (hcx + pt_side * 138, 224 + bob),
+                (hcx + pt_side * 176 + sway, 376 + bob),
+                (hcx + pt_side * 150 + sway, 514 + bob),
+                (hcx + pt_side * 102 + sway * 0.6, 486 + bob),
+                (hcx + pt_side * 104, 344 + bob),
+                (hcx + pt_side * 72, 248 + bob),
             ],
             fill=hair,
             outline=OUTLINE,
-            width=7,
+            width=8,
         )
-        # Side-swept loose ponytail falling behind right shoulder
-        draw.polygon(
-            [
-                (cx + 82, 182 + bob),
-                (cx + 138, 230 + bob),
-                (cx + 172 + sway, 376 + bob),
-                (cx + 148 + sway, 512 + bob),
-                (cx + 102 + sway * 0.6, 486 + bob),
-                (cx + 108, 348 + bob),
-                (cx + 76, 260 + bob),
-            ],
-            fill=hair,
-            outline=OUTLINE,
-            width=7,
-        )
-        # Small hair-tie band on ponytail
-        draw.rounded_rectangle((cx + 104, 254 + bob, cx + 138, 274 + bob), radius=8, fill=accent, outline=OUTLINE, width=4)
+        draw.rounded_rectangle((hcx + pt_side * 102 - 14, 246 + bob, hcx + pt_side * 102 + 18, 268 + bob), radius=8, fill=accent, outline=OUTLINE, width=4)
 
-    # 2. Grounded Lower Torso & Shoulders (proper silhouette, NOT an armless pill)
+    # 2. Grounded Articulated 2-Joint Legs & Boots (REAL walking, sprinting, crouching, recoil!)
     torso_top = 418 + bob
-    sh_l = (cx - 128, torso_top + 38)
-    sh_r = (cx + 128, torso_top + 38)
-
-    # Compute arm joints per prop
-    if prop in ("lantern", "lantern_off"):
-        l_el, l_ha = (cx - 156, torso_top + 168), (cx - 128, torso_top + 278)
-        r_el, r_ha = (cx + 166, torso_top + 150), (cx + 148, torso_top + 82 + breath * 3.0)
-    elif prop == "flashlight":
-        l_el, l_ha = (cx - 154, torso_top + 170), (cx - 124, torso_top + 286)
-        r_el, r_ha = (cx + 162, torso_top + 162), (cx + 178, torso_top + 96 + math.sin(time_sec * 2.1) * 8.0)
-    elif prop == "salt_pouch":
-        l_el, l_ha = (cx - 152, torso_top + 166), (cx - 56, torso_top + 186)
-        r_el, r_ha = (cx + 152, torso_top + 166), (cx + 58, torso_top + 184)
-    elif prop == "warning_hand":
-        l_el, l_ha = (cx - 154, torso_top + 176), (cx - 130, torso_top + 292)
-        r_el, r_ha = (cx + 146, torso_top + 152), (cx + 68, torso_top + 48 + math.sin(time_sec * 5.0) * 2.5)
-    else:
-        l_el, l_ha = (cx - 160, torso_top + 168), (cx - 144, torso_top + 306)
-        r_el, r_ha = (cx + 160, torso_top + 168), (cx + 144, torso_top + 306)
-
-    # Grounded contact shadow + dark trousers + boots (fixes floating waist-cut!)
-    draw.ellipse((cx - 138, 926, cx + 138, 968), fill=(4, 6, 12, 142))
-    pants_col = (20, 24, 34, 255)
+    hip_y = 746 + crouch_drop * 0.45 + walk_bob * 0.35
+    draw.ellipse((cx - 148, 922, cx + 148, 968), fill=(4, 6, 12, 165))
+    pants_col = (24, 28, 38, 255)
     boot_col = (14, 16, 22, 255)
-    _draw_capsule(draw, (cx - 56, 780), (cx - 60, 926), 56, pants_col, outline_w=6)
-    _draw_capsule(draw, (cx + 56, 780), (cx + 60, 926), 56, pants_col, outline_w=6)
-    draw.rounded_rectangle((cx - 98, 916, cx - 24, 956), radius=14, fill=boot_col, outline=OUTLINE, width=6)
-    draw.rounded_rectangle((cx + 24, 916, cx + 98, 956), radius=14, fill=boot_col, outline=OUTLINE, width=6)
 
-    # Back/left arm behind torso rim (seamless 2-pass bent sleeve)
-    _draw_bent_arm(draw, sh_l, l_el, l_ha, 54, 44, coat_dark, outline_w=6)
-    draw.ellipse((l_ha[0] - 24, l_ha[1] - 22, l_ha[0] + 24, l_ha[1] + 22), fill=skin, outline=OUTLINE, width=6)
-
-    # Tapered grounded torso ending naturally at jacket hem (y=812) with center vent
-    torso_poly = [
-        (cx - 134, torso_top + 24),
-        (cx - 72, torso_top - 4),
-        (cx + 72, torso_top - 4),
-        (cx + 134, torso_top + 24),
-        (cx + 138, 814),
-        (cx + 10, 814),
-        (cx, 796),
-        (cx - 10, 814),
-        (cx - 138, 814),
-    ]
-    draw.polygon(torso_poly, fill=coat, outline=OUTLINE, width=8)
-
-    # Inner shirt & lapels
-    draw.polygon([(cx - 56, torso_top - 2), (cx, torso_top + 132), (cx + 56, torso_top - 2)], fill=inner_shirt, outline=OUTLINE, width=6)
-    draw.polygon([(cx - 58, torso_top - 4), (cx - 102, torso_top + 96), (cx - 28, torso_top + 138), (cx, torso_top + 132)], fill=coat_dark, outline=OUTLINE, width=5)
-    draw.polygon([(cx + 58, torso_top - 4), (cx + 102, torso_top + 96), (cx + 28, torso_top + 138), (cx, torso_top + 132)], fill=coat_dark, outline=OUTLINE, width=5)
-    draw.line((cx, torso_top + 132, cx, 796), fill=OUTLINE, width=7)
-
-    if not is_female:
-        # Provincial rain jacket chest pocket & shoulder strap
-        draw.rounded_rectangle((cx - 94, torso_top + 168, cx - 34, torso_top + 214), radius=8, fill=coat_dark, outline=OUTLINE, width=4)
-        draw.line((cx - 90, torso_top + 182, cx - 38, torso_top + 182), fill=accent, width=5)
-        # Subtle zipper tab
-        draw.rounded_rectangle((cx + 8, torso_top + 160, cx + 24, torso_top + 190), radius=4, fill=accent, outline=OUTLINE, width=3)
-    else:
-        # Cardigan buttons & hem seam (3 buttons stay cleanly above jacket hem vent!)
-        for bi in range(3):
-            by = torso_top + 178 + bi * 66
-            draw.ellipse((cx - 9, by - 9, cx + 9, by + 9), fill=coat_dark, outline=OUTLINE, width=4)
-        draw.line((cx - 104, torso_top + 290, cx - 36, torso_top + 290), fill=coat_dark, width=6)
-        draw.line((cx + 36, torso_top + 290, cx + 104, torso_top + 290), fill=coat_dark, width=6)
-
-    # 3. Clean Neck & Defined Head (NO beard-like dark block behind neck!)
-    neck_y = 352 + bob
-    draw.rounded_rectangle((cx - 38, neck_y, cx + 38, torso_top + 36), radius=14, fill=skin, outline=OUTLINE, width=6)
-    # Soft under-chin shadow crescent strictly at top of neck
-    draw.pieslice((cx - 36, neck_y - 10, cx + 36, neck_y + 38), start=0, end=180, fill=skin_shadow)
-
-    # Ears
-    draw.ellipse((cx - 134, 218 + bob, cx - 94, 286 + bob), fill=skin, outline=OUTLINE, width=6)
-    draw.ellipse((cx + 94, 218 + bob, cx + 134, 286 + bob), fill=skin, outline=OUTLINE, width=6)
-
-    # Face contour (clean tapered oval jaw)
-    face_box = (cx - 110, 114 + bob, cx + 110, 384 + bob)
-    draw.ellipse(face_box, fill=skin, outline=OUTLINE, width=7)
-
-    # Crisp rim light on cheek/jaw edge
-    draw.arc((cx - 106, 118 + bob, cx + 106, 380 + bob), start=300, end=42, fill=rim, width=5)
-
-    # Hair crown & natural bangs
-    if not is_female:
-        draw.pieslice((cx - 118, 92 + bob, cx + 118, 282 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=7)
-        # Short tousled front locks + sideburns connecting cleanly to upper ears
-        draw.polygon(
-            [
-                (cx - 110, 184 + bob),
-                (cx - 72, 162 + bob),
-                (cx - 46, 198 + bob),
-                (cx - 8, 160 + bob),
-                (cx + 30, 192 + bob),
-                (cx + 68, 156 + bob),
-                (cx + 110, 186 + bob),
-                (cx + 98, 126 + bob),
-                (cx - 98, 126 + bob),
-            ],
-            fill=hair,
-        )
-        draw.polygon([(cx - 114, 178 + bob), (cx - 102, 232 + bob), (cx - 92, 184 + bob)], fill=hair)
-        draw.polygon([(cx + 114, 178 + bob), (cx + 102, 232 + bob), (cx + 92, 184 + bob)], fill=hair)
-    else:
-        # Maria clean parted front hair & temple wisps (seamless dark crown, no inner outlines!)
-        draw.pieslice((cx - 120, 96 + bob, cx + 120, 294 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=7)
-        draw.polygon(
-            [
-                (cx - 116, 212 + bob),
-                (cx - 96, 162 + bob),
-                (cx - 14, 154 + bob),
-                (cx - 58, 198 + bob),
-                (cx - 92, 246 + bob),
-            ],
-            fill=hair,
-        )
-        draw.polygon(
-            [
-                (cx + 116, 212 + bob),
-                (cx + 96, 162 + bob),
-                (cx + 14, 154 + bob),
-                (cx + 58, 198 + bob),
-                (cx + 92, 246 + bob),
-            ],
-            fill=hair,
-        )
-
-    # 4. Dynamic Facial Acting: Eye Tracking + Pupil Shrink + Brows
-    ey = 248 + bob
-    eye_h = 26 if expr == "wide_panic" else (16 if expr == "whisper_tense" else 20)
-    pupil_r = 6 if expr == "wide_panic" else (9 if expr in ("dread", "whisper_tense") else 12)
-    px_off = -9.0 if eye_target == "look_left" else (9.0 if eye_target == "look_right" else 0.0)
-    py_off = -7.0 if eye_target == "look_up_roof" else 0.0
-
-    if blink:
-        draw.line((cx - 72, ey + 2, cx - 26, ey + 5), fill=OUTLINE, width=7)
-        draw.line((cx + 26, ey + 5, cx + 72, ey + 2), fill=OUTLINE, width=7)
-    else:
-        for ex in (cx - 48, cx + 48):
-            draw.ellipse((ex - 25, ey - eye_h, ex + 25, ey + eye_h), fill=(248, 250, 255, 255), outline=OUTLINE, width=5)
-            ix = ex + px_off
-            iy = ey + py_off
-            draw.ellipse((ix - pupil_r, iy - pupil_r, ix + pupil_r, iy + pupil_r), fill=(16, 18, 26, 255))
-            draw.ellipse((ix - pupil_r * 0.45, iy - pupil_r * 0.55, ix - pupil_r * 0.08, iy - pupil_r * 0.15), fill=(255, 255, 255, 255))
-
-    # Eyebrows
-    if expr == "wide_panic":
-        draw.line((cx - 78, ey - 38, cx - 24, ey - 54), fill=hair, width=9)
-        draw.line((cx + 24, ey - 54, cx + 78, ey - 38), fill=hair, width=9)
-    elif expr == "whisper_tense":
-        draw.line((cx - 76, ey - 28, cx - 22, ey - 40), fill=hair, width=8)
-        draw.line((cx + 22, ey - 40, cx + 76, ey - 28), fill=hair, width=8)
-    elif expr == "dread":
-        draw.line((cx - 76, ey - 44, cx - 22, ey - 30), fill=hair, width=9)
-        draw.line((cx + 22, ey - 30, cx + 76, ey - 44), fill=hair, width=9)
-    else:
-        draw.line((cx - 74, ey - 36, cx - 24, ey - 36), fill=hair, width=8)
-        draw.line((cx + 24, ey - 36, cx + 74, ey - 36), fill=hair, width=8)
-
-    # Subtle nose bridge & nostril shadow
-    draw.line((cx + 2, 272 + bob, cx - 5, 298 + bob), fill=skin_shadow, width=4)
-    draw.line((cx - 5, 298 + bob, cx + 6, 300 + bob), fill=skin_shadow, width=3)
-
-    # 5. Strict Lip-Flap Fix: 4 smooth shapes ONLY during in-universe speech
-    my = 334 + bob
-    amp = max(0.0, min(1.0, mouth_amp)) if is_speaking_in_universe else 0.0
-    if amp < 0.06:
-        if expr == "wide_panic":
-            draw.rounded_rectangle((cx - 22, my - 5, cx + 22, my + 8), radius=6, fill=(64, 22, 28, 255), outline=OUTLINE, width=4)
-        elif expr in ("dread", "whisper_tense"):
-            draw.line((cx - 22, my + 2, cx + 22, my), fill=OUTLINE, width=6)
+    for leg_idx, side in enumerate((-1, 1)):
+        hip_pt = (cx + side * 52, hip_y)
+        if is_walking:
+            ph = stride + (math.pi if leg_idx == 1 else 0.0)
+            swing = math.sin(ph) * leg_amp
+            lift = max(0.0, -math.cos(ph)) * (68.0 if is_sprint else 38.0)
+            dir_sgn = 1.0 if yaw >= -0.05 else -1.0
+            knee_pt = (hip_pt[0] + swing * 58.0 * dir_sgn + 14.0 * dir_sgn, hip_pt[1] + 92.0 - lift * 0.45)
+            ankle_pt = (hip_pt[0] + swing * 96.0 * dir_sgn - 10.0 * dir_sgn, 922.0 - lift)
+        elif is_crouch:
+            knee_pt = (hip_pt[0] + side * 58, hip_pt[1] + 54)
+            ankle_pt = (hip_pt[0] + side * 38, 922.0)
+        elif is_recoil:
+            if leg_idx == 0:
+                knee_pt = (hip_pt[0] - 58, hip_pt[1] + 96)
+                ankle_pt = (hip_pt[0] - 88, 922.0)
+            else:
+                knee_pt = (hip_pt[0] + 44, hip_pt[1] + 92)
+                ankle_pt = (hip_pt[0] + 64, 922.0)
         else:
-            draw.line((cx - 24, my, cx + 24, my), fill=OUTLINE, width=6)
-    elif amp < 0.20:
-        # Parted
-        draw.rounded_rectangle((cx - 18, my - 5, cx + 18, my + 6), radius=5, fill=(76, 24, 34, 255), outline=OUTLINE, width=5)
-    elif amp < 0.44:
-        # Mid-open
-        draw.rounded_rectangle((cx - 22, my - 9, cx + 22, my + 12), radius=9, fill=(74, 20, 30, 255), outline=OUTLINE, width=5)
-        draw.rectangle((cx - 14, my - 6, cx + 14, my - 1), fill=(242, 240, 236, 255))
+            knee_pt = (hip_pt[0] + side * 8, hip_pt[1] + 92)
+            ankle_pt = (hip_pt[0] + side * 12, 922.0)
+        _draw_bent_arm(draw, hip_pt, knee_pt, ankle_pt, 58, 48, pants_col, outline_w=7)
+        toe_dir = 1.0 if yaw >= -0.05 else -1.0
+        bx1 = ankle_pt[0] - (36 if toe_dir < 0 else 24)
+        bx2 = ankle_pt[0] + (44 if toe_dir > 0 else 24)
+        draw.rounded_rectangle((bx1, ankle_pt[1] - 12, bx2, ankle_pt[1] + 28), radius=14, fill=boot_col, outline=OUTLINE, width=6)
+
+    # 3. Articulated Shoulders & Counter-Swinging Arms
+    sh_l = (cx + lean_x * 0.55 - 126, torso_top + 42)
+    sh_r = (cx + lean_x * 0.55 + 126, torso_top + 42)
+    arm_swing = math.sin(stride) * (66.0 if is_sprint else 38.0) if is_walking else 0.0
+    aim_deg = _flashlight_aim_deg(action, facing, time_sec)
+
+    if action == "point_warn" or prop == "warning_hand":
+        l_el, l_ha = (sh_l[0] - 28, torso_top + 168 + arm_swing * 0.4), (sh_l[0] - 14 - arm_swing * 0.6, torso_top + 286)
+        r_el, r_ha = (sh_r[0] + 38, torso_top + 108), (sh_r[0] + 82, torso_top - 4 + math.sin(time_sec * 4.5) * 6.0)
+    elif action == "sweep_flashlight" or prop == "flashlight":
+        sw_ang = math.radians(aim_deg)
+        l_el, l_ha = (sh_l[0] - 28, torso_top + 168 + arm_swing * 0.4), (sh_l[0] - 10 - arm_swing * 0.6, torso_top + 286)
+        r_el = (sh_r[0] + 34, torso_top + 150)
+        r_ha = (sh_r[0] + 52 + math.cos(sw_ang) * 28, torso_top + 96 + math.sin(sw_ang) * 44)
+    elif prop in ("lantern", "lantern_off"):
+        l_el, l_ha = (sh_l[0] - 28, torso_top + 168 + arm_swing * 0.4), (sh_l[0] - 10 - arm_swing * 0.6, torso_top + 280)
+        r_el, r_ha = (sh_r[0] + 42, torso_top + 146), (sh_r[0] + 24, torso_top + 78 + breath * 3.0)
+    elif is_recoil:
+        l_el, l_ha = (sh_l[0] - 54, torso_top + 116), (sh_l[0] - 88, torso_top + 38)
+        r_el, r_ha = (sh_r[0] + 58, torso_top + 112), (sh_r[0] + 92, torso_top + 26)
+    elif prop == "salt_pouch":
+        l_el, l_ha = (sh_l[0] - 24, torso_top + 166), (cx - 54, torso_top + 186)
+        r_el, r_ha = (sh_r[0] + 24, torso_top + 166), (cx + 56, torso_top + 184)
     else:
-        # Wide-open
-        draw.rounded_rectangle((cx - 26, my - 12, cx + 26, my + 18), radius=12, fill=(68, 16, 26, 255), outline=OUTLINE, width=5)
-        draw.rectangle((cx - 18, my - 9, cx + 18, my - 2), fill=(242, 240, 236, 255))
-        draw.ellipse((cx - 12, my + 6, cx + 12, my + 15), fill=(152, 54, 64, 255))
+        l_el = (sh_l[0] - 32, torso_top + 166 - arm_swing * 0.5)
+        l_ha = (sh_l[0] - 16 - arm_swing, torso_top + 296 - abs(arm_swing) * 0.25)
+        r_el = (sh_r[0] + 32, torso_top + 166 + arm_swing * 0.5)
+        r_ha = (sh_r[0] + 16 + arm_swing, torso_top + 296 - abs(arm_swing) * 0.25)
 
-    # 6. Front/Right Articulated Arm & Barangay Survival Prop (seamless 2-pass sleeve!)
-    _draw_bent_arm(draw, sh_r, r_el, r_ha, 54, 44, coat, outline_w=6)
-    draw.ellipse((sh_r[0] - 28, sh_r[1] - 28, sh_r[0] + 22, sh_r[1] + 28), fill=coat)
+    # Back/left arm behind torso
+    _draw_bent_arm(draw, sh_l, l_el, l_ha, 52, 42, coat_dark, outline_w=7)
+    draw.ellipse((l_ha[0] - 25, l_ha[1] - 23, l_ha[0] + 25, l_ha[1] + 23), fill=skin, outline=OUTLINE, width=6)
 
-    if prop == "flashlight":
-        _draw_flashlight(draw, r_ha, time_sec)
-        draw.ellipse((r_ha[0] - 24, r_ha[1] - 22, r_ha[0] + 24, r_ha[1] + 22), fill=skin, outline=OUTLINE, width=6)
+    # Tapered grounded torso with bold 9px Spike-Effect ink outline
+    hem_y = 780 + crouch_drop * 0.45 + walk_bob * 0.35
+    torso_poly = [
+        (sh_l[0] - 8, torso_top + 26),
+        (cx + lean_x * 0.55 - 70, torso_top - 4),
+        (cx + lean_x * 0.55 + 70, torso_top - 4),
+        (sh_r[0] + 8, torso_top + 26),
+        (cx + 128, hem_y),
+        (cx + 10, hem_y),
+        (cx, hem_y - 16),
+        (cx - 10, hem_y),
+        (cx - 128, hem_y),
+    ]
+    draw.polygon(torso_poly, fill=coat, outline=OUTLINE, width=9)
+    # Bright rim highlight arc along torso shoulder
+    draw.line((cx + lean_x * 0.55 + 70, torso_top + 2, sh_r[0] + 2, torso_top + 32), fill=rim, width=6)
+
+    if not is_back:
+        tx = cx + lean_x * 0.55 + yaw * 14.0
+        draw.polygon([(tx - 52, torso_top - 2), (tx, torso_top + 126), (tx + 52, torso_top - 2)], fill=inner_shirt, outline=OUTLINE, width=6)
+        draw.polygon([(tx - 54, torso_top - 4), (tx - 98, torso_top + 96), (tx - 26, torso_top + 134), (tx, torso_top + 126)], fill=coat_dark, outline=OUTLINE, width=5)
+        draw.polygon([(tx + 54, torso_top - 4), (tx + 98, torso_top + 96), (tx + 26, torso_top + 134), (tx, torso_top + 126)], fill=coat_dark, outline=OUTLINE, width=5)
+        draw.line((tx, torso_top + 126, cx, hem_y - 16), fill=OUTLINE, width=7)
+        if not is_female:
+            draw.rounded_rectangle((tx - 90, torso_top + 162, tx - 30, torso_top + 206), radius=8, fill=coat_dark, outline=OUTLINE, width=4)
+            draw.line((tx - 86, torso_top + 176, tx - 34, torso_top + 176), fill=accent, width=5)
+        else:
+            for bi in range(3):
+                by = torso_top + 170 + bi * 56
+                draw.ellipse((tx - 9, by - 9, tx + 9, by + 9), fill=coat_dark, outline=OUTLINE, width=4)
+
+    # 4. Expressive Bold-Outlined 2.5D Head (LARGER for Spike-Effect readability!)
+    neck_y = 354 + bob
+    draw.rounded_rectangle((hcx - 34, neck_y, hcx + 34, torso_top + 32), radius=14, fill=skin, outline=OUTLINE, width=7)
+    draw.pieslice((hcx - 32, neck_y - 8, hcx + 32, neck_y + 34), start=0, end=180, fill=skin_shadow)
+
+    # Far & near ears shift with yaw
+    ear_rx = 128.0
+    if yaw > -0.35:
+        draw.ellipse((hcx - ear_rx - 18, 210 + bob, hcx - ear_rx + 22, 278 + bob), fill=skin, outline=OUTLINE, width=7)
+    if yaw < 0.35:
+        draw.ellipse((hcx + ear_rx - 22, 210 + bob, hcx + ear_rx + 18, 278 + bob), fill=skin, outline=OUTLINE, width=7)
+
+    # Bold high-contrast cartoon head
+    face_box = (hcx - 126, 98 + bob, hcx + 126, 382 + bob)
+    draw.ellipse(face_box, fill=hair if is_back else skin, outline=OUTLINE, width=9)
+    draw.arc((hcx - 120, 104 + bob, hcx + 120, 376 + bob), start=295, end=48, fill=rim, width=7)
+
+    if is_back:
+        # Back-three-quarter view: full hair head + subtle side cheek sliver!
+        draw.pieslice((hcx - 122, 118 + bob, hcx + 126, 372 + bob), start=300, end=52, fill=skin, outline=OUTLINE, width=6)
+    else:
+        fx = hcx + yaw * 34.0
+        # Hair crown & bangs shifted slightly for 2.5D head turn
+        if not is_female:
+            draw.pieslice((hcx - 134, 80 + bob, hcx + 134, 272 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=8)
+            draw.polygon(
+                [
+                    (hcx - 120, 178 + bob), (fx - 64, 152 + bob), (fx - 34, 194 + bob),
+                    (fx + 2, 148 + bob), (fx + 42, 186 + bob), (fx + 76, 150 + bob),
+                    (hcx + 120, 182 + bob), (hcx + 108, 116 + bob), (hcx - 108, 116 + bob),
+                ],
+                fill=hair,
+            )
+        else:
+            draw.pieslice((hcx - 136, 82 + bob, hcx + 136, 286 + bob), start=172, end=368, fill=hair, outline=OUTLINE, width=8)
+            draw.polygon([(hcx - 128, 210 + bob), (hcx - 102, 154 + bob), (fx - 12, 146 + bob), (fx - 54, 196 + bob), (hcx - 98, 248 + bob)], fill=hair)
+            draw.polygon([(hcx + 128, 210 + bob), (hcx + 102, 154 + bob), (fx + 12, 146 + bob), (fx + 54, 196 + bob), (hcx + 98, 248 + bob)], fill=hair)
+
+        # Oversized Spike-Effect expressive eyes + pupil shrink + dart saccades
+        ey = 238 + bob
+        eye_h = 30 if expr == "wide_panic" else (18 if expr == "whisper_tense" else 23)
+        pupil_r = 7 if expr == "wide_panic" else (10 if expr in ("dread", "whisper_tense") else 13)
+        dart = math.sin(time_sec * 3.7) * 4.0 if expr in ("dread", "wide_panic") else 0.0
+        px_off = (-9.0 if eye_target == "look_left" else (9.0 if eye_target == "look_right" else 0.0)) + dart
+        py_off = -8.0 if eye_target == "look_up_roof" else 0.0
+
+        l_ex = fx - 46
+        r_ex = fx + 46
+        if blink:
+            draw.line((l_ex - 26, ey + 2, l_ex + 22, ey + 6), fill=OUTLINE, width=8)
+            draw.line((r_ex - 22, ey + 6, r_ex + 26, ey + 2), fill=OUTLINE, width=8)
+        else:
+            for side_i, ex in ((-1, l_ex), (1, r_ex)):
+                ew = 29 if (yaw * side_i <= 0.1) else 24
+                draw.ellipse((ex - ew, ey - eye_h, ex + ew, ey + eye_h), fill=(252, 253, 255, 255), outline=OUTLINE, width=6)
+                ix = ex + px_off
+                iy = ey + py_off
+                draw.ellipse((ix - pupil_r, iy - pupil_r, ix + pupil_r, iy + pupil_r), fill=(12, 14, 22, 255))
+                draw.ellipse((ix - pupil_r * 0.45, iy - pupil_r * 0.55, ix, iy - pupil_r * 0.10), fill=(255, 255, 255, 255))
+
+        # Bold expressive eyebrows
+        if expr == "wide_panic":
+            draw.line((l_ex - 32, ey - 38, l_ex + 24, ey - 58), fill=hair, width=10)
+            draw.line((r_ex - 24, ey - 58, r_ex + 32, ey - 38), fill=hair, width=10)
+        elif expr == "whisper_tense":
+            draw.line((l_ex - 30, ey - 30, l_ex + 22, ey - 44), fill=hair, width=9)
+            draw.line((r_ex - 22, ey - 44, r_ex + 30, ey - 30), fill=hair, width=9)
+        elif expr == "dread":
+            draw.line((l_ex - 30, ey - 48, l_ex + 24, ey - 32), fill=hair, width=10)
+            draw.line((r_ex - 24, ey - 32, r_ex + 30, ey - 48), fill=hair, width=10)
+        else:
+            draw.line((l_ex - 28, ey - 40, l_ex + 24, ey - 40), fill=hair, width=9)
+            draw.line((r_ex - 24, ey - 40, r_ex + 28, ey - 40), fill=hair, width=9)
+
+        # Animated rolling cartoon sweat drop on fear beats!
+        if expr in ("dread", "wide_panic", "whisper_tense"):
+            sw_p = (time_sec * 0.75) % 1.0
+            sx = hcx + (-90 if yaw > 0 else 90)
+            sy = 166 + bob + sw_p * 54.0
+            draw.polygon([(sx, sy - 18), (sx - 11, sy + 4), (sx + 11, sy + 4)], fill=(158, 228, 255, 240), outline=OUTLINE, width=3)
+            draw.ellipse((sx - 11, sy - 4, sx + 11, sy + 18), fill=(158, 228, 255, 240), outline=OUTLINE, width=3)
+
+        # Clean nose line & expressive mouth
+        draw.line((fx + 2, 266 + bob, fx - 5, 290 + bob), fill=skin_shadow, width=4)
+        draw.line((fx - 5, 290 + bob, fx + 7, 292 + bob), fill=skin_shadow, width=4)
+
+        my = 326 + bob
+        amp = max(0.0, min(1.0, mouth_amp)) if is_speaking_in_universe else 0.0
+        if amp < 0.06:
+            if expr == "wide_panic":
+                draw.rounded_rectangle((fx - 26, my - 7, fx + 26, my + 12), radius=8, fill=(72, 18, 28, 255), outline=OUTLINE, width=5)
+            elif expr in ("dread", "whisper_tense"):
+                draw.line([(fx - 24, my + 2), (fx - 8, my - 3), (fx + 8, my + 3), (fx + 24, my - 2)], fill=OUTLINE, width=6)
+            else:
+                draw.line((fx - 24, my, fx + 24, my), fill=OUTLINE, width=6)
+        elif amp < 0.22:
+            draw.rounded_rectangle((fx - 20, my - 6, fx + 20, my + 8), radius=6, fill=(76, 22, 32, 255), outline=OUTLINE, width=5)
+        elif amp < 0.48:
+            draw.rounded_rectangle((fx - 25, my - 10, fx + 25, my + 15), radius=10, fill=(74, 18, 28, 255), outline=OUTLINE, width=5)
+            draw.rectangle((fx - 16, my - 7, fx + 16, my - 1), fill=(248, 246, 242, 255))
+        else:
+            draw.rounded_rectangle((fx - 28, my - 14, fx + 28, my + 22), radius=13, fill=(68, 14, 24, 255), outline=OUTLINE, width=5)
+            draw.rectangle((fx - 19, my - 10, fx + 19, my - 2), fill=(248, 246, 242, 255))
+            draw.ellipse((fx - 13, my + 7, fx + 13, my + 18), fill=(172, 58, 70, 255))
+
+    # 5. Front/Right Articulated Arm & Barangay Survival Prop
+    _draw_bent_arm(draw, sh_r, r_el, r_ha, 52, 42, coat, outline_w=7)
+    draw.ellipse((sh_r[0] - 26, sh_r[1] - 26, sh_r[0] + 22, sh_r[1] + 26), fill=coat)
+
+    if prop == "flashlight" or action == "sweep_flashlight":
+        _draw_flashlight(draw, r_ha, time_sec, aim_deg=aim_deg)
+        draw.ellipse((r_ha[0] - 25, r_ha[1] - 23, r_ha[0] + 25, r_ha[1] + 23), fill=skin, outline=OUTLINE, width=6)
     elif prop == "salt_pouch":
         _draw_salt_pouch(draw, ((l_ha[0] + r_ha[0]) * 0.5, (l_ha[1] + r_ha[1]) * 0.5))
-        draw.ellipse((r_ha[0] - 23, r_ha[1] - 20, r_ha[0] + 23, r_ha[1] + 20), fill=skin, outline=OUTLINE, width=6)
-    elif prop == "warning_hand":
-        # Raised open hand / "hush / stop" index finger gesture near chest
-        draw.rounded_rectangle((r_ha[0] - 20, r_ha[1] - 24, r_ha[0] + 22, r_ha[1] + 22), radius=12, fill=skin, outline=OUTLINE, width=6)
-        _draw_capsule(draw, (r_ha[0] - 4, r_ha[1] - 18), (r_ha[0] - 6, r_ha[1] - 58), 14, skin, outline_w=5)
-    else:
         draw.ellipse((r_ha[0] - 24, r_ha[1] - 22, r_ha[0] + 24, r_ha[1] + 22), fill=skin, outline=OUTLINE, width=6)
+    elif prop == "warning_hand" or action == "point_warn":
+        draw.rounded_rectangle((r_ha[0] - 20, r_ha[1] - 24, r_ha[0] + 22, r_ha[1] + 22), radius=12, fill=skin, outline=OUTLINE, width=6)
+        _draw_capsule(draw, (r_ha[0] - 2, r_ha[1] - 18), (r_ha[0] + 18, r_ha[1] - 62), 14, skin, outline_w=5)
+    else:
+        draw.ellipse((r_ha[0] - 25, r_ha[1] - 23, r_ha[0] + 25, r_ha[1] + 23), fill=skin, outline=OUTLINE, width=6)
 
     if prop in ("lantern", "lantern_off"):
         img = _draw_kerosene_lantern(img, r_ha, lit=(prop == "lantern"), t=time_sec, smoke_alpha=smoke_alpha)
@@ -883,22 +941,105 @@ def _render_tikbalang_rig(mouth_amp: float, time_sec: float) -> Image.Image:
     return img
 
 
-def _render_tiyanak_rig(mouth_amp: float, time_sec: float) -> Image.Image:
-    w, h = HUMAN_W, HUMAN_H
+def _render_tiyanak_rig(mouth_amp: float, time_sec: float, action: str = "drop_lunge") -> Image.Image:
+    """Upgraded 2D articulated crawling/lunging Tiyanak with 4 scrambling clawed limbs & fanged jaw."""
+    w, h = MONSTER_W, MONSTER_H
     cx = w * 0.5
-    jitter = math.sin(time_sec * 16.0) * 3.0
+    fast = action in ("drop_lunge", "stalk_closer", "sprint")
+    freq = 9.5 if fast else 4.2
+    scram = math.sin(time_sec * freq)
+    scram_c = math.cos(time_sec * freq)
+    lunge_bob = abs(scram) * (18.0 if fast else 8.0)
+
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img, "RGBA")
-    body = (22, 16, 26, 252)
-    draw.rounded_rectangle((cx - 96, 560, cx + 96, 845), radius=54, fill=body, outline=OUTLINE, width=6)
-    draw.ellipse((cx - 118 + jitter, 370, cx + 118 + jitter, 610), fill=(36, 28, 40, 255), outline=OUTLINE, width=6)
-    eye_sp = _get_radial_glow(24, (230, 57, 70), 165)
-    for ex in (cx - 42 + jitter, cx + 42 + jitter):
-        img.alpha_composite(eye_sp, (int(ex - 24), int(484 - 24)))
+    outline = (6, 4, 10, 255)
+    skin_ash = (168, 174, 182, 255)
+    skin_dark = (112, 118, 130, 255)
+    blood_red = (182, 28, 40, 240)
+
+    # Scrambling digitigrade hind legs (kick outward dynamically!)
+    for idx, side in enumerate((-1, 1)):
+        ph = scram if idx == 0 else -scram
+        hip = (cx + side * 66, 610 + lunge_bob)
+        knee = (cx + side * (162 + ph * 26), 720 + ph * 34)
+        foot = (cx + side * (126 - ph * 18), 896 + abs(ph) * 28)
+        _draw_bent_arm(draw, hip, knee, foot, 50, 34, skin_dark, outline_w=8, outline=outline)
+        for ci, c_ang in enumerate((-0.45, 0.0, 0.45)):
+            ang = math.pi * 0.5 + side * (0.15 + c_ang)
+            tx = foot[0] + math.cos(ang) * 44
+            ty = foot[1] + math.sin(ang) * 44
+            draw.line((foot[0], foot[1], tx, ty), fill=(232, 224, 214, 255), width=7)
+
+    # Hunched gaunt ribcage torso
+    draw.polygon(
+        [
+            (cx - 104, 430 + lunge_bob), (cx + 104, 430 + lunge_bob),
+            (cx + 84, 650 + lunge_bob), (cx, 690 + lunge_bob), (cx - 84, 650 + lunge_bob),
+        ],
+        fill=skin_dark,
+        outline=outline,
+        width=9,
+    )
+    for ry in (492, 536, 580):
+        draw.arc((cx - 64, ry + lunge_bob, cx + 64, ry + 30 + lunge_bob), start=18, end=162, fill=(68, 72, 84, 255), width=5)
+
+        # Oversized expressive pale-ash demonic head with thick 9px ink outline & dark messy hair crown
+    hy = 290 + lunge_bob
+    for hi in range(9):
+        hx = cx - 128 + hi * 32
+        hlen = 128 + ((hi * 31) % 66)
+        hsw = math.sin(time_sec * 6.0 + hi) * 8.0
+        draw.polygon([(hx - 24, hy - 86), (hx + 24, hy - 86), (hx + hsw, hy - 86 - hlen * 0.45)], fill=(12, 10, 16, 255), outline=outline, width=4)
+    draw.ellipse((cx - 152, hy - 146, cx + 152, hy + 158), fill=skin_ash, outline=outline, width=10)
+    # Recessed lower cheek & brow cel-shadow for dramatic horror depth
+    draw.pieslice((cx - 144, hy - 140, cx + 144, hy + 150), start=188, end=352, fill=(134, 140, 152, 255))
+    draw.pieslice((cx - 140, hy - 134, cx + 140, hy - 4), start=180, end=360, fill=(16, 12, 20, 255))
+    draw.polygon([(cx - 138, hy - 68), (cx - 90, hy - 34), (cx - 32, hy - 80), (cx + 12, hy - 26), (cx + 72, hy - 74), (cx + 138, hy - 58), (cx + 132, hy - 118), (cx - 132, hy - 118)], fill=(16, 12, 20, 255))
+    # Dark under-eye hollows + crimson-amber predator eyes with radial glow
+    eye_sp = _get_radial_glow(42, (230, 57, 70), 190)
+    for ex in (cx - 58, cx + 58):
+        img.alpha_composite(eye_sp, (int(ex - 42), int(hy - 18 - 42)))
     draw = ImageDraw.Draw(img, "RGBA")
-    for ex in (cx - 42 + jitter, cx + 42 + jitter):
-        draw.ellipse((ex - 9, 476, ex + 9, 492), fill=(255, 198, 92, 255))
-    draw.polygon([(cx - 44 + jitter, 540), (cx + 44 + jitter, 540), (cx + 30 + jitter, 588 if mouth_amp > 0.15 else 564), (cx - 30 + jitter, 588 if mouth_amp > 0.15 else 564)], fill=(68, 12, 18, 255))
+    for side, ex in ((-1, cx - 58), (1, cx + 58)):
+        draw.ellipse((ex - 34, hy - 42, ex + 34, hy + 6), fill=(10, 6, 12, 255))
+        draw.ellipse((ex - 15, hy - 30, ex + 15, hy - 6), fill=(255, 224, 92, 255))
+        draw.ellipse((ex - 6, hy - 26, ex + 6, hy - 14), fill=(255, 255, 240, 255))
+        # Fierce slanted brow ridge
+        draw.line((ex + side * 42, hy - 54, ex - side * 24, hy - 34), fill=outline, width=10)
+
+    # Snapping wide needle-fang jaw
+    jaw_open = 64 if (fast or mouth_amp > 0.15) else 40
+    draw.polygon(
+        [(cx - 86, hy + 40), (cx + 86, hy + 40), (cx + 68, hy + 40 + jaw_open), (cx, hy + 56 + jaw_open), (cx - 68, hy + 40 + jaw_open)],
+        fill=(54, 6, 14, 255),
+        outline=outline,
+        width=8,
+    )
+    for fi in range(-3, 4):
+        fx = cx + fi * 18
+        fh = 26 if abs(fi) in (1, 3) else 18
+        draw.polygon([(fx - 7, hy + 42), (fx + 7, hy + 42), (fx, hy + 42 + fh)], fill=(248, 246, 240, 255))
+        draw.polygon([(fx - 6, hy + 38 + jaw_open), (fx + 6, hy + 38 + jaw_open), (fx, hy + 38 + jaw_open - fh * 0.7)], fill=(248, 246, 240, 255))
+    # Subtle blood drool streak from fang corner
+    draw.line((cx + 42, hy + 68, cx + 46, hy + 112 + abs(scram) * 20), fill=blood_red, width=6)
+
+    # Reaching foreground clawed arms lunging toward viewer!
+    for idx, side in enumerate((-1, 1)):
+        ph = scram_c if idx == 0 else -scram_c
+        sh = (cx + side * 98, 456 + lunge_bob)
+        el = (cx + side * (224 + ph * 22), 516 - ph * 28)
+        wr = (cx + side * (252 + ph * 18), 356 + ph * 48)
+        _draw_bent_arm(draw, sh, el, wr, 46, 36, skin_ash, outline_w=9, outline=outline)
+        for ci, c_ang in enumerate((-0.48, 0.0, 0.48)):
+            ang = -math.pi * 0.5 + side * (0.28 + c_ang)
+            clen = 78 - abs(ci - 1) * 8
+            px_n, py_n = -math.sin(ang), math.cos(ang)
+            tx = wr[0] + math.cos(ang) * clen
+            ty = wr[1] + math.sin(ang) * clen
+            draw.polygon([(wr[0] + px_n * 9, wr[1] + py_n * 9), (wr[0] - px_n * 9, wr[1] - py_n * 9), (tx, ty)], fill=(238, 234, 224, 255), outline=outline, width=4)
+            draw.ellipse((tx - 4, ty - 4, tx + 4, ty + 4), fill=blood_red)
+
     return img
 
 
@@ -993,21 +1134,24 @@ def render_character_rig(
     blink: bool = False,
     time_sec: float = 0.0,
     smoke_alpha: float = 0.0,
+    action: str = "idle_breathe",
+    facing: str = "three_quarter_right",
+    walk_phase: float = 0.0,
 ) -> Image.Image:
-    """Render one live minimalist dark-vector character or folklore monster RGBA patch."""
+    """Render one live bold-outlined 2D character or articulated folklore monster RGBA patch."""
     cid = char_id.lower().strip()
     if cid == "manananggal_shadow":
-        return _render_manananggal_rig(expression, mouth_amp, time_sec)
+        return _render_manananggal_rig(expression, mouth_amp, time_sec * (1.8 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "kapre_shadow":
-        return _render_kapre_rig(mouth_amp, time_sec)
+        return _render_kapre_rig(mouth_amp, time_sec * (1.5 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "white_lady":
-        return _render_white_lady_rig(mouth_amp, time_sec)
+        return _render_white_lady_rig(mouth_amp, time_sec * (1.6 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "tikbalang_shadow":
-        return _render_tikbalang_rig(mouth_amp, time_sec)
+        return _render_tikbalang_rig(mouth_amp, time_sec * (1.8 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "tiyanak_shadow":
-        return _render_tiyanak_rig(mouth_amp, time_sec)
+        return _render_tiyanak_rig(mouth_amp, time_sec, action=action)
     if cid == "aswang_shadow":
-        return _render_aswang_rig(mouth_amp, time_sec)
+        return _render_aswang_rig(mouth_amp, time_sec * (1.8 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "duwende_shadow":
         return _render_duwende_rig(mouth_amp, time_sec)
     if cid.endswith("_shadow") or cid.startswith("monster_"):
@@ -1022,6 +1166,9 @@ def render_character_rig(
         blink=blink,
         time_sec=time_sec,
         smoke_alpha=smoke_alpha,
+        action=action,
+        facing=facing,
+        walk_phase=walk_phase,
     )
 
 
