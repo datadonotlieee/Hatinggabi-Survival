@@ -53,6 +53,7 @@ _DANGER_WORDS: set[str] = {
 }
 
 _BG_ENV_DESC: dict[str, str] = {
+    "abandoned_bus_interior.png": "rusted abandoned Philippine provincial bus interior at 3 AM, torn vinyl seats, wet center puddle aisle, overhead metal luggage racks, warm amber dome lamp, rain streaking cracked windows",
     "highway_rusted_jeepney.png": "foggy Philippine provincial highway at 3 AM with an abandoned rusted jeepney, wet asphalt, dim flickering amber headlamp",
     "tubuhan_sugarcane_field.png": "dense moonlit sugarcane field (tubuhan) with towering swaying stalks, muddy track, concrete milepost, heavy mist",
     "nipa_hut_tin_roof.png": "claustrophobic dark bamboo and sawali hut interior under a corrugated galvanized tin roof and wooden rafters",
@@ -139,6 +140,8 @@ def _has_any_word(text: str, terms: tuple[str, ...]) -> bool:
 
 def _pick_background(text_lower: str, tag_lower: str, default_bg: str = "sari_sari_midnight.png") -> str:
     combined = f"{tag_lower} {text_lower}"
+    if _has_any_word(combined, ("bus", "aisle", "luggage rack", "rearview mirror", "bus seat", "emergency hammer")):
+        return "abandoned_bus_interior.png"
     if _has_any_word(combined, ("tubuhan", "sugarcane", "cane")):
         return "tubuhan_sugarcane_field.png"
     if _has_any_word(combined, ("jeepney", "jeep", "rusted", "milepost")):
@@ -374,6 +377,94 @@ def _clamp_f(val: Any, lo: float, hi: float, default: float) -> float:
         return default
 
 
+_VALID_EASINGS = {"smooth", "linear", "ease_in", "ease_out", "overshoot", "pendulum"}
+_VALID_HEADWEAR = {"none", "guard_cap", "hood", "bandana", "salakot", "nurse_cap"}
+_VALID_ARCHETYPES = {
+    "auto", "quadruped_crawler", "headless_humanoid", "floating_spirit_orb",
+    "winged_predator", "towering_brute", "crawling_imp",
+}
+_VALID_SHAPE_KINDS = {"rect", "round_rect", "ellipse", "polygon", "line", "wheel", "glow", "label"}
+
+
+def _sanitize_keyframes(raw_kfs: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not isinstance(raw_kfs, list):
+        return out
+    for kf in raw_kfs[:8]:
+        if not isinstance(kf, dict):
+            continue
+        out.append(
+            {
+                "t": round(_clamp_f(kf.get("t"), 0.0, 1.0, 0.0), 3),
+                "x": round(_clamp_f(kf.get("x"), -0.35, 1.35, 0.5), 3),
+                "y": round(_clamp_f(kf.get("y"), -0.25, 1.25, 0.78), 3),
+                "scale": round(_clamp_f(kf.get("scale"), 0.18, 2.8, 1.0), 3),
+                "rot_deg": round(_clamp_f(kf.get("rot_deg"), -360.0, 360.0, 0.0), 1),
+                "opacity": round(_clamp_f(kf.get("opacity"), 0.0, 1.0, 1.0), 2),
+                "pose": str(kf.get("pose") or "auto").strip()[:28],
+            }
+        )
+    return out
+
+
+def _sanitize_dynamic_props(raw_props: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not isinstance(raw_props, list):
+        return out
+    for pi, pr in enumerate(raw_props[:4]):
+        if not isinstance(pr, dict):
+            continue
+        shapes_out: list[dict[str, Any]] = []
+        for sh in (pr.get("shapes") or [])[:12]:
+            if not isinstance(sh, dict):
+                continue
+            sk = str(sh.get("kind") or "round_rect").strip().lower()
+            if sk not in _VALID_SHAPE_KINDS:
+                sk = "round_rect"
+            box_raw = sh.get("box") if isinstance(sh.get("box"), list) else []
+            box = [round(_clamp_f(v, -20.0, 120.0, 50.0), 1) for v in box_raw[:4]]
+            pts_raw = sh.get("points") if isinstance(sh.get("points"), list) else []
+            pts = [
+                [round(_clamp_f(pt[0], -20.0, 120.0, 50.0), 1), round(_clamp_f(pt[1], -20.0, 120.0, 50.0), 1)]
+                for pt in pts_raw[:12]
+                if isinstance(pt, list) and len(pt) >= 2
+            ]
+            shapes_out.append(
+                {
+                    "kind": sk,
+                    "box": box,
+                    "points": pts,
+                    "fill": str(sh.get("fill") or "#3A4454").strip()[:14],
+                    "outline": str(sh.get("outline") or "#080A10").strip()[:14],
+                    "outline_w": int(_clamp_f(sh.get("outline_w"), 0, 14, 6)),
+                    "alpha": int(_clamp_f(sh.get("alpha"), 0, 255, 255)),
+                    "text": str(sh.get("text") or "").strip()[:30],
+                    "spin_rpm": round(_clamp_f(sh.get("spin_rpm"), -360.0, 360.0, 0.0), 1),
+                    "swing_deg": round(_clamp_f(sh.get("swing_deg"), -90.0, 90.0, 0.0), 1),
+                }
+            )
+        easing = str(pr.get("easing") or "smooth").strip().lower()
+        if easing not in _VALID_EASINGS:
+            easing = "smooth"
+        layer = str(pr.get("layer") or "behind_actors").strip().lower()
+        if layer not in ("behind_actors", "in_front_actors"):
+            layer = "behind_actors"
+        out.append(
+            {
+                "prop_id": sanitize_episode_stem(str(pr.get("prop_id") or f"prop_{pi + 1}"))[:40] or f"prop_{pi + 1}",
+                "layer": layer,
+                "width_px": int(_clamp_f(pr.get("width_px"), 48, 1080, 320)),
+                "height_px": int(_clamp_f(pr.get("height_px"), 48, 1400, 320)),
+                "sprite_prompt": str(pr.get("sprite_prompt") or "").strip()[:380],
+                "shapes": shapes_out,
+                "keyframes": _sanitize_keyframes(pr.get("keyframes")),
+                "easing": easing,
+                "light_cone_deg": round(_clamp_f(pr.get("light_cone_deg"), -180.0, 180.0, 0.0), 1) if pr.get("light_cone_deg") is not None else None,
+            }
+        )
+    return out
+
+
 def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: int) -> list[dict[str, Any]]:
     """Coerce minor LLM enum/range mismatches so Gemini/Groq scripts reliably pass Pydantic."""
     del night_number
@@ -456,6 +547,34 @@ def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: in
             if fac not in _VALID_FACINGS:
                 fac = "three_quarter_right"
             end_sc_raw = ch.get("end_scale")
+            ch_easing = str(ch.get("easing") or "smooth").strip().lower()
+            if ch_easing not in _VALID_EASINGS:
+                ch_easing = "smooth"
+            outfit_raw = ch.get("outfit")
+            outfit_clean = None
+            if isinstance(outfit_raw, dict):
+                hw = str(outfit_raw.get("headwear") or "none").strip().lower()
+                if hw not in _VALID_HEADWEAR:
+                    hw = "none"
+                outfit_clean = {
+                    "top_color": str(outfit_raw.get("top_color") or "").strip()[:14],
+                    "accent_color": str(outfit_raw.get("accent_color") or "").strip()[:14],
+                    "headwear": hw,
+                    "hand_item": str(outfit_raw.get("hand_item") or "").strip()[:28],
+                }
+            cr_raw = ch.get("creature")
+            cr_clean = None
+            if isinstance(cr_raw, dict):
+                arch = str(cr_raw.get("archetype") or "auto").strip().lower()
+                if arch not in _VALID_ARCHETYPES:
+                    arch = "auto"
+                cr_clean = {
+                    "archetype": arch,
+                    "body_color": str(cr_raw.get("body_color") or "#8E96A4").strip()[:14],
+                    "eye_color": str(cr_raw.get("eye_color") or "#FF3B30").strip()[:14],
+                    "has_horns": bool(cr_raw.get("has_horns", False)),
+                    "has_fangs": bool(cr_raw.get("has_fangs", True)),
+                }
             chars_out.append(
                 {
                     "char_id": cid,
@@ -468,6 +587,10 @@ def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: in
                     "prop": prop,
                     "action": act,
                     "facing": fac,
+                    "keyframes": _sanitize_keyframes(ch.get("keyframes")),
+                    "easing": ch_easing,
+                    "outfit": outfit_clean,
+                    "creature": cr_clean,
                     "flip_x": bool(ch.get("flip_x", False)),
                 }
             )
@@ -552,6 +675,7 @@ def _sanitize_llm_script_dict(raw_scenes: list[dict[str, Any]], night_number: in
                 "transition_in": trans,
                 "sfx_triggers": sfx_out,
                 "characters": chars_out,
+                "dynamic_props": _sanitize_dynamic_props(sc.get("dynamic_props")),
                 "dialogue": dlg_out,
             }
         )

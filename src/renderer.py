@@ -29,6 +29,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from src.char_rig import get_flashlight_anchor_norm, render_character_rig
 from src.environments import draw_tin_tear_open_overlay, load_or_build_parallax_planes
+from src.prop_animator import interpolate_keyframes, render_dynamic_prop_layer
 from src.schema import (
     BoundingBoxRecord,
     CaptionChunkRecord,
@@ -1425,13 +1426,28 @@ def render_single_scene_silent_mp4(
                 # Moving 2D environment prop (swinging lamp, twitching blanket + creeping hand, mirror shadow, rain drips)
                 canvas = _draw_animated_scene_prop(canvas, scene.animated_prop, scene_t, progress)
 
+                # v6 Universal LLM-authored dynamic props / vehicles / screens BEHIND actors
+                for dp in scene.dynamic_props:
+                    if dp.layer != "behind_actors":
+                        continue
+                    res_dp = render_dynamic_prop_layer(dp, gen_dir, scene_t, progress, plan.duration_sec, _load_font)
+                    if res_dp is not None:
+                        sp_img, dp_x, dp_y, dp_beam = res_dp
+                        if dp_beam is not None:
+                            canvas = _draw_live_flashlight_cone(canvas, dp_beam[0], dp_beam[1], dp_beam[2], scene_t)
+                        canvas.alpha_composite(sp_img, (dp_x, dp_y))
+
                 lantern_killed = lantern_kill_ev is not None and scene_t >= lantern_kill_ev.trigger_sec
                 smoke_alpha = max(0.0, 1.0 - (scene_t - lantern_kill_ev.trigger_sec) / 1.4) if (lantern_killed and lantern_kill_ev is not None) else 0.0
 
-                # Live moving 2D animated actors & folklore monsters composited INSIDE the 3D world!
+                # Live moving 2D animated actors & parametric/folklore monsters composited INSIDE the 3D world!
                 for char_i, placement in enumerate(scene.characters):
-                    is_monster = placement.char_id.endswith("_shadow") or placement.char_id in ("white_lady",)
-                    if scene.shot_type == "insert_detail" and scene.animated_prop != "none" and not is_monster:
+                    is_monster = (
+                        placement.creature is not None
+                        or placement.char_id.endswith("_shadow")
+                        or placement.char_id in ("white_lady",)
+                    )
+                    if scene.shot_type == "insert_detail" and (scene.animated_prop != "none" or scene.dynamic_props) and not is_monster:
                         continue
                     is_in_universe = bool(
                         active_line is not None
@@ -1443,19 +1459,49 @@ def render_single_scene_silent_mp4(
                     prop_use = "lantern_off" if (lantern_killed and placement.prop == "lantern") else placement.prop
 
                     base_h = 880 if is_monster else CHAR_TARGET_HEIGHT
-                    cx, foot_y, th = _compute_char_trajectory(placement, progress, scene.shot_type, base_h)
-                    cx -= dx * 0.16
+                    kf_rot = 0.0
+                    kf_opacity = 1.0
+                    eff_action = placement.action
+                    w_freq = 2.6 if eff_action == "sprint" else (1.6 if eff_action in ("walk_in_left", "walk_in_right", "walk_forward") else 0.0)
+
+                    if placement.keyframes:
+                        nx_k, ny_k, sc_k, kf_rot, kf_opacity, spd_k, pose_k = interpolate_keyframes(
+                            placement.keyframes, progress, placement.easing, plan.duration_sec
+                        )
+                        if kf_opacity <= 0.02:
+                            continue
+                        cx = nx_k * VIDEO_WIDTH - dx * 0.16
+                        foot_y = ny_k * VIDEO_HEIGHT
+                        shot_mul = 1.32 if (scene.shot_type == "closeup_emotion" and not is_monster) else 1.0
+                        th = max(80, int(round(base_h * sc_k * shot_mul)))
+                        pl_low = pose_k.lower()
+                        if pl_low in ("sprint", "run"):
+                            eff_action = "sprint"
+                            w_freq = max(2.2, spd_k * 8.0)
+                        elif pl_low in ("walk", "walk_forward", "walk_in_left", "walk_in_right"):
+                            eff_action = "walk_forward"
+                            w_freq = max(1.3, spd_k * 7.2)
+                        elif pl_low in ("crouch", "crouch_hide"):
+                            eff_action = "crouch_hide"
+                            w_freq = 0.0
+                        elif pl_low == "auto" and spd_k > 0.10 and not is_monster:
+                            eff_action = "sprint" if spd_k > 0.32 else "walk_forward"
+                            w_freq = max(1.3, spd_k * 7.2)
+                    else:
+                        cx, foot_y, th = _compute_char_trajectory(placement, progress, scene.shot_type, base_h)
+                        cx -= dx * 0.16
 
                     # Smooth 15 Hz pose cache + 16-step walk cycle on 30fps spatial movement!
-                    w_freq = 2.6 if placement.action == "sprint" else (1.6 if placement.action in ("walk_in_left", "walk_in_right", "walk_forward") else 0.0)
                     q_wp = round(((scene_t * w_freq) % 1.0) * 16.0) / 16.0 if w_freq > 0 else 0.0
                     q_t = int((global_t + char_i * 0.45) * 15.0) / 15.0
                     q_m = round(min(1.0, m_amp) * 4.0) / 4.0 if is_in_universe else 0.0
                     q_sm = round(smoke_alpha * 4.0) / 4.0
+                    outfit_key = placement.outfit.model_dump_json() if placement.outfit else ""
+                    cr_key = placement.creature.model_dump_json() if placement.creature else ""
                     cache_key = (
                         placement.char_id, placement.expression, placement.eye_target, prop_use,
-                        placement.action, placement.facing, q_wp, q_m, is_in_universe, blink,
-                        q_t, q_sm, placement.flip_x, th,
+                        eff_action, placement.facing, q_wp, q_m, is_in_universe, blink,
+                        q_t, q_sm, placement.flip_x, th, outfit_key, cr_key,
                     )
                     rig_scaled = _rig_pose_cache.get(cache_key)
                     if rig_scaled is None:
@@ -1469,9 +1515,11 @@ def render_single_scene_silent_mp4(
                             blink=blink,
                             time_sec=q_t,
                             smoke_alpha=q_sm,
-                            action=placement.action,
+                            action=eff_action,
                             facing=placement.facing,
                             walk_phase=q_wp,
+                            outfit=placement.outfit,
+                            creature=placement.creature,
                         )
                         if placement.flip_x:
                             rig_img = ImageOps.mirror(rig_img)
@@ -1480,24 +1528,44 @@ def render_single_scene_silent_mp4(
                         if len(_rig_pose_cache) < 64:
                             _rig_pose_cache[cache_key] = rig_scaled
 
-                    if placement.char_id == "manananggal_shadow":
-                        px = int(round(cx - rig_scaled.width * 0.5))
+                    draw_rig = rig_scaled
+                    if abs(kf_rot) >= 1.0:
+                        draw_rig = draw_rig.rotate(-kf_rot, Image.Resampling.BILINEAR, expand=True)
+                    if kf_opacity < 0.98:
+                        a_lut = [int(v * kf_opacity) for v in range(256)]
+                        rc, gc_ch, bc, ac = draw_rig.split()
+                        draw_rig = Image.merge("RGBA", (rc, gc_ch, bc, ac.point(a_lut)))
+
+                    if placement.char_id == "manananggal_shadow" and not placement.keyframes:
+                        px = int(round(cx - draw_rig.width * 0.5))
                         py = int(round(270 + (1.0 - progress) * -60 + math.sin(scene_t * 3.0) * 10))
-                    elif scene.shot_type == "closeup_emotion" and not is_monster:
-                        px = int(round(cx - rig_scaled.width * 0.5))
-                        py = int(round(1920 - rig_scaled.height))
+                    elif scene.shot_type == "closeup_emotion" and not is_monster and not placement.keyframes:
+                        px = int(round(cx - draw_rig.width * 0.5))
+                        py = int(round(1920 - draw_rig.height))
                     else:
-                        px = int(round(cx - rig_scaled.width * 0.5))
-                        py = int(round(foot_y - rig_scaled.height))
+                        px = int(round(cx - draw_rig.width * 0.5))
+                        py = int(round(foot_y - draw_rig.height))
 
                     # Attached live volumetric flashlight cone originating from moving hand!
-                    if not is_monster and (prop_use == "flashlight" or placement.action == "sweep_flashlight"):
-                        nx_f, ny_f, aim_d = get_flashlight_anchor_norm(placement.action, placement.facing, q_t, q_wp)
-                        tip_x = px + nx_f * rig_scaled.width
-                        tip_y = py + ny_f * rig_scaled.height
+                    has_custom_item = bool(placement.outfit and placement.outfit.hand_item.strip().lower() in ("phone", "bolo", "rosary", "hammer", "candle"))
+                    if not is_monster and not has_custom_item and (prop_use == "flashlight" or eff_action == "sweep_flashlight"):
+                        nx_f, ny_f, aim_d = get_flashlight_anchor_norm(eff_action, placement.facing, q_t, q_wp)
+                        tip_x = px + nx_f * draw_rig.width
+                        tip_y = py + ny_f * draw_rig.height
                         canvas = _draw_live_flashlight_cone(canvas, tip_x, tip_y, aim_d, scene_t)
 
-                    canvas.alpha_composite(rig_scaled, (px, py))
+                    canvas.alpha_composite(draw_rig, (px, py))
+
+                # v6 Universal LLM-authored dynamic props / vehicles / screens IN FRONT OF actors
+                for dp in scene.dynamic_props:
+                    if dp.layer != "in_front_actors":
+                        continue
+                    res_dp = render_dynamic_prop_layer(dp, gen_dir, scene_t, progress, plan.duration_sec, _load_font)
+                    if res_dp is not None:
+                        sp_img, dp_x, dp_y, dp_beam = res_dp
+                        if dp_beam is not None:
+                            canvas = _draw_live_flashlight_cone(canvas, dp_beam[0], dp_beam[1], dp_beam[2], scene_t)
+                        canvas.alpha_composite(sp_img, (dp_x, dp_y))
 
                 # Outer-edge 3D foreground occluder (characters feel INSIDE the 3D stage!)
                 if fg_overlay_src is not None:

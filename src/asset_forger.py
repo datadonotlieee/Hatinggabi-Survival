@@ -16,10 +16,16 @@ from typing import Callable
 
 import numpy as np
 
-from src.ai_providers import generate_dark_horror_art, image_provider_order, load_ai_settings
+from src.ai_providers import (
+    generate_2d_cutout_sprite,
+    generate_dark_horror_art,
+    image_provider_order,
+    is_cloudflare_on_cooldown,
+    load_ai_settings,
+)
 from src.char_rig import export_single_char_sprites
 from src.environments import ensure_single_background_png
-from src.schema import EpisodeScript, prompt_art_filename
+from src.schema import EpisodeScript, prompt_art_filename, prompt_cutout_filename
 from src.seed_demo_assets import (
     SAMPLE_RATE,
     _bandpass_fft,
@@ -189,7 +195,9 @@ def forge_episode_assets(
                 sfxs.append(trig.sfx_id)
 
     art_jobs: list[tuple[str, int]] = []
+    cutout_jobs: list[tuple[str, int]] = []
     seen_art: set[str] = set()
+    seen_cut: set[str] = set()
     ep_base_seed = 4200 + script.night_number * 131
     if ai_settings and ai_settings.art_mode == "auto_free_ai" and image_provider_order(ai_settings):
         for si, sc in enumerate(script.scenes):
@@ -199,8 +207,13 @@ def forge_episode_assets(
                 if clean and clean not in seen_art:
                     seen_art.add(clean)
                     art_jobs.append((clean, shot_seed))
+            for dp in sc.dynamic_props:
+                cp = (dp.sprite_prompt or "").strip()
+                if cp and cp not in seen_cut and (not dp.shapes):
+                    seen_cut.add(cp)
+                    cutout_jobs.append((cp, shot_seed + 5))
 
-    total_items = max(1, len(bgs) + len(chars) + len(sfxs) + len(art_jobs))
+    total_items = max(1, len(bgs) + len(chars) + len(sfxs) + len(art_jobs) + len(cutout_jobs))
     done = 0
 
     for bg_name in bgs:
@@ -259,5 +272,25 @@ def forge_episode_assets(
             done += 1
             if on_progress:
                 on_progress(round((done / total_items) * 100.0, 1), msg)
+
+    if ai_settings and cutout_jobs:
+        for cp, seed in cutout_jobs:
+            if is_cloudflare_on_cooldown() and not ai_settings.hf_token.strip():
+                done += 1
+                continue
+            cname = prompt_cutout_filename(cp)
+            target = gen_dir / cname
+            ok = generate_2d_cutout_sprite(
+                cp,
+                target,
+                ai_settings,
+                seed=seed,
+                on_status=(lambda m: on_progress(round((done / total_items) * 100.0, 1), m)) if on_progress else None,
+            )
+            if ok:
+                created["ai_art"].append(cname)
+            done += 1
+            if on_progress:
+                on_progress(round((done / total_items) * 100.0, 1), f"2D cutout {'ready' if ok else 'vector fallback'}: {cname}")
 
     return created

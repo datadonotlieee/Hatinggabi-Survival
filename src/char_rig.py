@@ -23,7 +23,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from src.schema import EyeTarget, ExpressionType, PropType
+from src.prop_animator import parse_hex_rgba
+from src.schema import ActorOutfitSpec, CreatureAnatomySpec, EyeTarget, ExpressionType, PropType
 
 OUTLINE = (10, 12, 18, 255)
 HUMAN_W, HUMAN_H = 580, 980
@@ -293,6 +294,75 @@ def get_flashlight_anchor_norm(action: str, facing: str, time_sec: float, walk_p
     return (tx / HUMAN_W, ty / HUMAN_H, aim_deg)
 
 
+def _draw_custom_headwear(
+    draw: ImageDraw.ImageDraw,
+    hcx: float,
+    bob: float,
+    headwear: str,
+    coat_color: tuple[int, int, int, int],
+    accent_color: tuple[int, int, int, int],
+) -> None:
+    if headwear == "guard_cap":
+        draw.polygon([(hcx - 128, 128 + bob), (hcx - 102, 54 + bob), (hcx + 102, 54 + bob), (hcx + 128, 128 + bob)], fill=(22, 34, 58, 255), outline=OUTLINE, width=8)
+        draw.rounded_rectangle((hcx - 134, 118 + bob, hcx + 148, 152 + bob), radius=10, fill=(14, 18, 26, 255), outline=OUTLINE, width=7)
+        draw.ellipse((hcx - 18, 72 + bob, hcx + 18, 108 + bob), fill=(255, 206, 78, 255), outline=OUTLINE, width=4)
+    elif headwear == "hood":
+        draw.pieslice((hcx - 156, 56 + bob, hcx + 156, 368 + bob), start=165, end=375, fill=coat_color, outline=OUTLINE, width=9)
+        draw.line((hcx - 140, 178 + bob, hcx - 120, 344 + bob), fill=OUTLINE, width=8)
+        draw.line((hcx + 140, 178 + bob, hcx + 120, 344 + bob), fill=OUTLINE, width=8)
+    elif headwear == "bandana":
+        draw.rounded_rectangle((hcx - 128, 116 + bob, hcx + 128, 168 + bob), radius=14, fill=accent_color, outline=OUTLINE, width=7)
+        draw.polygon([(hcx + 114, 134 + bob), (hcx + 178, 120 + bob), (hcx + 168, 166 + bob)], fill=accent_color, outline=OUTLINE, width=6)
+    elif headwear == "salakot":
+        draw.polygon([(hcx - 210, 158 + bob), (hcx, 18 + bob), (hcx + 210, 158 + bob)], fill=(124, 88, 52, 255), outline=OUTLINE, width=8)
+        draw.line((hcx - 140, 108 + bob, hcx + 140, 108 + bob), fill=(76, 50, 28, 255), width=5)
+    elif headwear == "nurse_cap":
+        draw.polygon([(hcx - 98, 118 + bob), (hcx - 72, 46 + bob), (hcx + 72, 46 + bob), (hcx + 98, 118 + bob)], fill=(246, 248, 252, 255), outline=OUTLINE, width=7)
+        draw.rectangle((hcx - 8, 66 + bob, hcx + 8, 104 + bob), fill=(224, 48, 58, 255))
+        draw.rectangle((hcx - 20, 78 + bob, hcx + 20, 92 + bob), fill=(224, 48, 58, 255))
+
+
+def _draw_custom_hand_item(img: Image.Image, draw: ImageDraw.ImageDraw, r_ha: tuple[float, float], item: str, t: float) -> Image.Image:
+    hx, hy = r_ha
+    it = item.lower().strip()
+    if it == "phone":
+        glow = _get_radial_glow(96, (112, 224, 255), 118)
+        img.alpha_composite(glow, (int(hx - 96), int(hy - 48 - 96)))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.rounded_rectangle((hx - 24, hy - 88, hx + 28, hy + 8), radius=8, fill=(20, 26, 36, 255), outline=OUTLINE, width=6)
+        d.rounded_rectangle((hx - 17, hy - 78, hx + 21, hy - 6), radius=5, fill=(172, 238, 255, 255))
+        d.line((hx - 10, hy - 50, hx + 14, hy - 50), fill=(18, 42, 64, 255), width=4)
+        d.line((hx - 8, hy - 36, hx + 10, hy - 36), fill=(18, 42, 64, 255), width=3)
+        return img
+    if it == "bolo":
+        draw.polygon([(hx + 6, hy - 22), (hx + 28, hy - 148), (hx + 12, hy - 176), (hx - 6, hy - 122), (hx - 8, hy - 22)], fill=(206, 218, 232, 255), outline=OUTLINE, width=6)
+        draw.rounded_rectangle((hx - 14, hy - 26, hx + 14, hy + 18), radius=6, fill=(92, 56, 32, 255), outline=OUTLINE, width=5)
+        return img
+    if it == "rosary":
+        sw = math.sin(t * 3.8) * 14.0
+        for bi in range(6):
+            bx = hx + sw * (bi / 6.0)
+            by = hy + 14 + bi * 14
+            draw.ellipse((bx - 6, by - 6, bx + 6, by + 6), fill=(212, 184, 128, 255), outline=OUTLINE, width=3)
+        cx_r, cy_r = hx + sw, hy + 108
+        draw.line((cx_r, cy_r - 18, cx_r, cy_r + 28), fill=(238, 206, 118, 255), width=8)
+        draw.line((cx_r - 16, cy_r - 2, cx_r + 16, cy_r - 2), fill=(238, 206, 118, 255), width=8)
+        return img
+    if it == "hammer":
+        draw.rectangle((hx - 7, hy - 74, hx + 7, hy + 16), fill=(96, 62, 34, 255), outline=OUTLINE, width=5)
+        draw.polygon([(hx - 34, hy - 86), (hx + 34, hy - 86), (hx + 26, hy - 62), (hx - 26, hy - 62)], fill=(218, 48, 52, 255), outline=OUTLINE, width=6)
+        return img
+    if it == "candle":
+        glow = _get_radial_glow(110, (255, 196, 86), 128)
+        img.alpha_composite(glow, (int(hx - 110), int(hy - 90 - 110)))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.rounded_rectangle((hx - 12, hy - 72, hx + 12, hy + 14), radius=4, fill=(248, 240, 220, 255), outline=OUTLINE, width=5)
+        sw = math.sin(t * 16.0) * 3.0
+        d.polygon([(hx - 9, hy - 74), (hx + sw, hy - 108), (hx + 9, hy - 74)], fill=(255, 178, 48, 255))
+        return img
+    return img
+
+
 def _render_human_rig(
     char_id: str,
     expression: ExpressionType,
@@ -306,10 +376,18 @@ def _render_human_rig(
     action: str = "idle_breathe",
     facing: str = "three_quarter_right",
     walk_phase: float = 0.0,
+    outfit: ActorOutfitSpec | None = None,
 ) -> Image.Image:
     w, h = HUMAN_W, HUMAN_H
     expr = normalize_expression(expression)
     is_female, coat, coat_dark, inner_shirt, accent, skin, skin_shadow, hair, rim = _human_palette_for_id(char_id)
+    if outfit is not None:
+        if outfit.top_color.strip():
+            coat = parse_hex_rgba(outfit.top_color, 255, coat)
+            coat_dark = (max(0, coat[0] - 32), max(0, coat[1] - 32), max(0, coat[2] - 32), 255)
+        if outfit.accent_color.strip():
+            accent = parse_hex_rgba(outfit.accent_color, 255, accent)
+            rim = (accent[0], accent[1], accent[2], 175)
     phase = 0.0 if not is_female else 1.7
     breath = math.sin(time_sec * 2.25 + phase)
     yaw = _facing_yaw(facing, action, time_sec)
@@ -562,9 +640,19 @@ def _render_human_rig(
             draw.rectangle((fx - 19, my - 10, fx + 19, my - 2), fill=(248, 246, 242, 255))
             draw.ellipse((fx - 13, my + 7, fx + 13, my + 18), fill=(172, 58, 70, 255))
 
+    if outfit is not None and outfit.headwear != "none":
+        _draw_custom_headwear(draw, hcx, bob, outfit.headwear, coat, accent)
+
     # 5. Front/Right Articulated Arm & Barangay Survival Prop
     _draw_bent_arm(draw, sh_r, r_el, r_ha, 52, 42, coat, outline_w=7)
     draw.ellipse((sh_r[0] - 26, sh_r[1] - 26, sh_r[0] + 22, sh_r[1] + 26), fill=coat)
+
+    custom_item = (outfit.hand_item.strip().lower() if outfit and outfit.hand_item else "")
+    if custom_item in ("phone", "bolo", "rosary", "hammer", "candle"):
+        img = _draw_custom_hand_item(img, draw, r_ha, custom_item, time_sec)
+        d_h = ImageDraw.Draw(img, "RGBA")
+        d_h.ellipse((r_ha[0] - 25, r_ha[1] - 23, r_ha[0] + 25, r_ha[1] + 23), fill=skin, outline=OUTLINE, width=6)
+        return img
 
     if prop == "flashlight" or action == "sweep_flashlight":
         _draw_flashlight(draw, r_ha, time_sec, aim_deg=aim_deg)
@@ -1126,6 +1214,136 @@ _MONSTER_IDS = {
 }
 
 
+def _render_parametric_creature_rig(
+    char_id: str,
+    anatomy: CreatureAnatomySpec,
+    mouth_amp: float,
+    time_sec: float,
+    action: str = "stalk_closer",
+) -> Image.Image:
+    """Universal bold-outlined 2D folklore creature builder driven by LLM CreatureAnatomySpec."""
+    w, h = MONSTER_W, MONSTER_H
+    cx = w * 0.5
+    body = parse_hex_rgba(anatomy.body_color, 252, (98, 102, 118, 252))
+    body_dark = (max(0, body[0] - 34), max(0, body[1] - 34), max(0, body[2] - 34), 255)
+    eye_col = parse_hex_rgba(anatomy.eye_color, 255, (255, 59, 48, 255))
+    eye_glow = _get_radial_glow(38, eye_col[:3], 185)
+    outline = (6, 4, 10, 255)
+    fast = action in ("drop_lunge", "stalk_closer", "sprint")
+    ph = time_sec * (7.5 if fast else 3.2)
+    bob = abs(math.sin(ph)) * (16.0 if fast else 7.0)
+    arch = anatomy.archetype
+    if arch == "auto":
+        cid = char_id.lower()
+        if any(k in cid for k in ("sigbin", "hound", "dog", "beast", "amomo")):
+            arch = "quadruped_crawler"
+        elif any(k in cid for k in ("pugot", "headless", "priest")):
+            arch = "headless_humanoid"
+        elif any(k in cid for k in ("santelmo", "orb", "fire", "spirit", "ghost")):
+            arch = "floating_spirit_orb"
+        elif any(k in cid for k in ("wing", "bird", "bat", "wakwak")):
+            arch = "winged_predator"
+        else:
+            arch = "crawling_imp"
+
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+
+    if arch == "quadruped_crawler":
+        # Grounded contact shadow + 4 articulated prowling/lunging legs
+        d.ellipse((cx - 210, 910, cx + 210, 962), fill=(4, 4, 8, 155))
+        for li, (hx_o, back) in enumerate(((-145, True), (-88, True), (82, False), (140, False))):
+            swing = math.sin(ph + li * 1.5) * (36.0 if fast else 18.0)
+            lift = max(0.0, -math.cos(ph + li * 1.5)) * 34.0
+            hip = (cx + hx_o, 650 - (48 if back else 0) + bob * 0.6)
+            knee = (hip[0] + swing * 0.55 - (34 if back else -22), hip[1] + 128 - lift * 0.4)
+            paw = (hip[0] + swing, 922 - lift)
+            _draw_bent_arm(d, hip, knee, paw, 52 if back else 44, 34, body_dark if li % 2 else body, outline_w=8, outline=outline)
+            d.ellipse((paw[0] - 24, paw[1] - 12, paw[0] + 28, paw[1] + 22), fill=body_dark, outline=outline, width=5)
+        # Hunched muscular predator torso + ridged spine
+        d.polygon([(cx - 178, 560 + bob), (cx - 48, 490 + bob), (cx + 158, 548 + bob), (cx + 168, 704 + bob), (cx - 148, 728 + bob)], fill=body, outline=outline, width=9)
+        for sx in range(-120, 130, 50):
+            d.polygon([(cx + sx - 16, 535 + bob), (cx + sx, 482 + bob), (cx + sx + 16, 535 + bob)], fill=body_dark, outline=outline, width=5)
+        # Snarling head projecting forward-right
+        hx, hy = cx + 166, 522 + bob
+        if anatomy.has_horns:
+            d.polygon([(hx - 36, hy - 68), (hx - 92, hy - 186), (hx + 4, hy - 94)], fill=(28, 22, 32, 255), outline=outline, width=7)
+            d.polygon([(hx + 14, hy - 72), (hx - 18, hy - 196), (hx + 54, hy - 86)], fill=(28, 22, 32, 255), outline=outline, width=7)
+        d.ellipse((hx - 98, hy - 90, hx + 118, hy + 88), fill=body, outline=outline, width=9)
+        img.alpha_composite(eye_glow, (int(hx + 28 - 38), int(hy - 24 - 38)))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.ellipse((hx + 12, hy - 38, hx + 46, hy - 8), fill=eye_col, outline=outline, width=5)
+        if anatomy.has_fangs:
+            jaw = 46 if (fast or mouth_amp > 0.15) else 24
+            d.polygon([(hx + 20, hy + 20), (hx + 124, hy + 22), (hx + 108, hy + 22 + jaw), (hx + 16, hy + 30 + jaw)], fill=(52, 8, 16, 255), outline=outline, width=6)
+            for fx in (hx + 46, hx + 76, hx + 102):
+                d.polygon([(fx - 7, hy + 22), (fx + 7, hy + 22), (fx, hy + 46)], fill=(248, 246, 238, 255))
+        return img
+
+    if arch == "headless_humanoid":
+        wisp = _get_radial_glow(64, (190, 28, 44), 108)
+        for i in range(6):
+            my = int(280 - ((time_sec * 95 + i * 28) % 160))
+            mx = int(cx + math.sin(time_sec * 2.8 + i) * 38)
+            img.alpha_composite(wisp, (mx - 64, my - 64))
+        d = ImageDraw.Draw(img, "RGBA")
+        d.ellipse((cx - 170, 940, cx + 170, 992), fill=(4, 4, 8, 160))
+        d.polygon([(cx - 168, 340 + bob * 0.4), (cx + 168, 340 + bob * 0.4), (cx + 132, 926), (cx + 54, 878), (cx, 940), (cx - 58, 882), (cx - 134, 926)], fill=body, outline=outline, width=9)
+        d.ellipse((cx - 58, 304 + bob * 0.4, cx + 58, 356 + bob * 0.4), fill=(92, 16, 24, 255), outline=outline, width=7)
+        for side in (-1, 1):
+            sw = math.sin(ph) * 26.0 * side
+            _draw_bent_arm(d, (cx + side * 158, 390 + bob * 0.4), (cx + side * 246, 560 + sw), (cx + side * 224, 740 + sw * 1.3), 56, 42, body_dark, outline_w=8, outline=outline)
+        img.alpha_composite(eye_glow, (int(cx - 38), int(480 - 38)))
+        d = ImageDraw.Draw(img, "RGBA")
+        # Glowing cursed eyes burning inside the chest!
+        for ex in (cx - 42, cx + 42):
+            d.ellipse((ex - 16, 466, ex + 16, 496), fill=eye_col, outline=outline, width=4)
+        return img
+
+    if arch == "floating_spirit_orb":
+        hy = 460 + math.sin(time_sec * 3.1) * 42.0
+        aura = _get_radial_glow(220, body[:3], 155)
+        img.alpha_composite(aura, (int(cx - 220), int(hy - 220)))
+        d = ImageDraw.Draw(img, "RGBA")
+        for wi in range(5):
+            ang = time_sec * 2.8 + wi * (math.pi * 0.4)
+            wx = cx + math.cos(ang) * 185.0
+            wy = hy + math.sin(ang) * 110.0
+            d.ellipse((wx - 22, wy - 22, wx + 22, wy + 22), fill=(eye_col[0], eye_col[1], eye_col[2], 220), outline=outline, width=4)
+        d.ellipse((cx - 128, hy - 128, cx + 128, hy + 128), fill=body, outline=outline, width=9)
+        d.ellipse((cx - 86, hy - 86, cx + 86, hy + 86), fill=(min(255, body[0] + 65), min(255, body[1] + 65), min(255, body[2] + 65), 240))
+        for ex in (cx - 38, cx + 38):
+            d.ellipse((ex - 18, hy - 22, ex + 18, hy + 18), fill=(10, 8, 16, 255))
+            d.ellipse((ex - 8, hy - 10, ex + 8, hy + 6), fill=eye_col)
+        return img
+
+    # winged_predator / towering_brute / crawling_imp fallback
+    if arch == "winged_predator":
+        flap = math.sin(ph * 1.1) * 32.0
+        for side in (-1, 1):
+            d.polygon([(cx + side * 60, 420 + bob), (cx + side * 320, 210 + flap + bob), (cx + side * 356, 480 + flap * 0.6), (cx + side * 140, 560 + bob)], fill=body_dark, outline=outline, width=8)
+    hy = 270 + bob
+    d.polygon([(cx - 126, 410 + bob), (cx + 126, 410 + bob), (cx + 98, 760 + bob), (cx - 98, 760 + bob)], fill=body, outline=outline, width=9)
+    for side in (-1, 1):
+        sw = math.sin(ph) * 30.0 * side
+        _draw_bent_arm(d, (cx + side * 116, 436 + bob), (cx + side * 214, 580 + sw), (cx + side * 196, 790 + sw), 50, 38, body_dark, outline_w=8, outline=outline)
+        _draw_bent_arm(d, (cx + side * 62, 740 + bob), (cx + side * 94, 860), (cx + side * 78, 956), 54, 38, body_dark, outline_w=8, outline=outline)
+    if anatomy.has_horns:
+        d.polygon([(cx - 72, hy - 68), (cx - 148, hy - 188), (cx - 18, hy - 96)], fill=(26, 20, 32, 255), outline=outline, width=7)
+        d.polygon([(cx + 72, hy - 68), (cx + 148, hy - 188), (cx + 18, hy - 96)], fill=(26, 20, 32, 255), outline=outline, width=7)
+    d.ellipse((cx - 118, hy - 118, cx + 118, hy + 124), fill=body, outline=outline, width=9)
+    for ex in (cx - 46, cx + 46):
+        img.alpha_composite(eye_glow, (int(ex - 38), int(hy - 12 - 38)))
+    d = ImageDraw.Draw(img, "RGBA")
+    for ex in (cx - 46, cx + 46):
+        d.ellipse((ex - 20, hy - 26, ex + 20, hy + 8), fill=eye_col, outline=outline, width=5)
+    if anatomy.has_fangs:
+        d.polygon([(cx - 56, hy + 46), (cx + 56, hy + 46), (cx + 42, hy + 94), (cx - 42, hy + 94)], fill=(52, 8, 16, 255), outline=outline, width=6)
+        for fx in (cx - 32, cx, cx + 32):
+            d.polygon([(fx - 8, hy + 48), (fx + 8, hy + 48), (fx, hy + 72)], fill=(248, 246, 240, 255))
+    return img
+
+
 def render_character_rig(
     char_id: str,
     expression: ExpressionType = "neutral",
@@ -1139,9 +1357,13 @@ def render_character_rig(
     action: str = "idle_breathe",
     facing: str = "three_quarter_right",
     walk_phase: float = 0.0,
+    outfit: ActorOutfitSpec | None = None,
+    creature: CreatureAnatomySpec | None = None,
 ) -> Image.Image:
-    """Render one live bold-outlined 2D character or articulated folklore monster RGBA patch."""
+    """Render one live bold-outlined 2D character or articulated/parametric folklore monster RGBA patch."""
     cid = char_id.lower().strip()
+    if creature is not None and creature.archetype != "auto":
+        return _render_parametric_creature_rig(cid, creature, mouth_amp, time_sec, action=action)
     if cid == "manananggal_shadow":
         return _render_manananggal_rig(expression, mouth_amp, time_sec * (1.8 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "kapre_shadow":
@@ -1156,6 +1378,8 @@ def render_character_rig(
         return _render_aswang_rig(mouth_amp, time_sec * (1.8 if action in ("drop_lunge", "stalk_closer") else 1.0))
     if cid == "duwende_shadow":
         return _render_duwende_rig(mouth_amp, time_sec)
+    if creature is not None:
+        return _render_parametric_creature_rig(cid, creature, mouth_amp, time_sec, action=action)
     if cid.endswith("_shadow") or cid.startswith("monster_"):
         return _render_generic_monster_rig(cid, mouth_amp, time_sec)
     return _render_human_rig(
@@ -1171,6 +1395,7 @@ def render_character_rig(
         action=action,
         facing=facing,
         walk_phase=walk_phase,
+        outfit=outfit,
     )
 
 

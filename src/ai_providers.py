@@ -207,18 +207,30 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
       "animated_prop": "one of: none, swinging_lamp, twitching_blanket_hand, mirror_shadow_pass, dripping_glass",
       "camera": {{"effect": "one of: slow_push_in, slow_pull_out, pan_left, pan_right, pan_tilt_up, orbit_drift, dolly_zoom_vertigo, crash_zoom, jumpscare_lunge", "intensity": 0.11, "dutch_deg": 0.0}},
       "lighting": {{"fog_density": 0.22, "flashlight_sweep": false, "darkness_level": 0.16, "impact_flash_at_sec": null}},
-      "image_prompt": "30-45 vivid words describing ONLY the EMPTY stylized 3D environment stage or macro 3D prop (e.g. abandoned Philippine bus aisle with glowing amber lamp, cracked rearview mirror, dark overhead luggage rack). STRICTLY NO people, NO humans, NO faces, NO monsters in image_prompt!",
+      "image_prompt": "REUSE 5-7 shared empty 3D stage strings across shots in the same location (e.g. abandoned Philippine bus aisle with amber lamp). STRICTLY NO people, NO humans, NO faces, NO monsters!",
       "characters": [{{
-        "char_id": "lowercase_name_or_monster (e.g. juan, maria, tiyanak_shadow, manananggal_shadow, tikbalang_shadow, kapre_shadow, white_lady, aswang_shadow)",
+        "char_id": "juan|maria|or custom monster id e.g. sigbin_shadow, pugot_priest, santelmo_orb, tiyanak_shadow, manananggal_shadow, tikbalang_shadow, kapre_shadow, white_lady",
         "position": "left|center|right",
-        "end_position": "left|center|right or null",
-        "scale": 0.85,
-        "end_scale": 1.05,
+        "scale": 0.88,
         "facing": "front|three_quarter_left|three_quarter_right|back_three_quarter",
         "action": "idle_breathe|walk_in_left|walk_in_right|walk_forward|step_back_recoil|crouch_hide|sweep_flashlight|turn_look|point_warn|sprint|stalk_closer|drop_lunge",
         "expression": "neutral|dread|wide_panic|whisper_tense",
         "eye_target": "look_camera|look_up_roof|look_left|look_right",
-        "prop": "none|lantern|flashlight|salt_pouch|warning_hand"
+        "prop": "none|lantern|flashlight|salt_pouch|warning_hand",
+        "keyframes": [{{"t":0.0,"x":0.25,"y":0.82,"scale":0.82,"rot_deg":0,"opacity":1.0,"pose":"walk"}},{{"t":1.0,"x":0.52,"y":0.84,"scale":1.02,"rot_deg":0,"opacity":1.0,"pose":"idle"}}],
+        "easing": "smooth|linear|ease_in|ease_out|overshoot|pendulum",
+        "outfit": {{"top_color":"#1E3A5F","accent_color":"#FFB703","headwear":"none|guard_cap|hood|bandana|salakot|nurse_cap","hand_item":"none|flashlight|phone|bolo|rosary|hammer|candle"}},
+        "creature": {{"archetype":"quadruped_crawler|headless_humanoid|floating_spirit_orb|winged_predator|towering_brute|crawling_imp","body_color":"#4A3E4A","eye_color":"#FFB703","has_horns":true,"has_fangs":true}}
+      }}],
+      "dynamic_props": [{{
+        "prop_id": "wheelchair",
+        "layer": "behind_actors|in_front_actors",
+        "width_px": 300,
+        "height_px": 300,
+        "sprite_prompt": "optional 2D cartoon sprite description (leave empty '' when using shapes)",
+        "shapes": [{{"kind":"round_rect","box":[20,25,75,65],"fill":"#4A3528"}},{{"kind":"wheel","box":[18,55,52,89],"fill":"#1E2430","spin_rpm":55}},{{"kind":"label","box":[20,30,80,55],"fill":"#7CE8FF","text":"3:00 AM"}}],
+        "keyframes": [{{"t":0.0,"x":0.80,"y":0.64,"scale":0.48}},{{"t":1.0,"x":0.46,"y":0.78,"scale":0.95}}],
+        "easing": "smooth"
       }}],
       "sfx_triggers": [{{"sfx_id": "one of: hoof_steps.wav, cane_rustle.wav, engine_stall.wav, distant_bell_toll.wav, eerie_cry_echo.wav, tin_roof_scratch.wav, wood_rafter_creak.wav, roof_breach_boom.wav, heavy_knock.wav, heartbeat.wav", "offset_sec": 0.15, "gain_db": -5.0}}],
       "ending_choice": {{
@@ -249,12 +261,14 @@ Convert the storyboard below into STRICT JSON ONLY with this exact schema:
   ]
 }}
 
-CRITICAL RULES:
+CRITICAL v6 RULES:
 - Output COMPACT single-line or minimal-whitespace JSON so it never truncates.
-- OMIT `ending_choice` on all shots EXCEPT the final `ab_cliffhanger` shot (when the story ends with a 'decide: A or B' choice).
-- Direct **13 to 16 brisk shots** (total ~115-150 words).
-- **EMPTY 3D STAGES ONLY:** NEVER put humans, faces, bodies, or monsters inside `image_prompt`, `panel_a_prompt`, or `panel_b_prompt`! Our animated 2D actors & monsters are composited live onto those 3D stages!
-- **REAL MOVEMENT IN EVERY SHOT:** Give `characters` active locomotion (`walk_in_left`, `walk_in_right`, `walk_forward`, `sweep_flashlight`, `crouch_hide`, `turn_look`, `point_warn`, `step_back_recoil`, `sprint`, `stalk_closer`, `drop_lunge`) with varied `facing`, `end_position`, and `end_scale`. On environment/detail shots, set `animated_prop` (`swinging_lamp`, `twitching_blanket_hand`, `mirror_shadow_pass`, or `dripping_glass`).
+- OMIT `ending_choice`, `outfit`, `creature`, and `dynamic_props` on shots that do NOT need them!
+- Use `abandoned_bus_interior.png` for indoor bus shots. **REUSE 5-7 shared `image_prompt` stage strings** across shots in the same room/location!
+- Direct **12 to 15 brisk shots** (total ~110-145 words).
+- **UNIVERSAL KEYFRAME CHOREOGRAPHY:** Use `characters[*].keyframes` to walk, rush, lunge, crouch, or slide any actor/monster across `(x, y, scale)`. Use `outfit` for story roles (guard cap, nurse cap, hood, salakot, phone, bolo, rosary, hammer, candle). Use `creature` for ANY custom folklore monster not in the default list!
+- **CUSTOM MOVING OBJECTS (`dynamic_props`):** Whenever the story mentions a moving object, vehicle, phone screen, rocking chair, swinging door, or glowing sign, author a `dynamic_props` layer with `shapes` (`rect`, `round_rect`, `ellipse`, `polygon`, `line`, `wheel` with `spin_rpm`, `glow`, `label` with `text`) + `keyframes`! (Coordinates in `box`/`points` are `0..100` local.)
+- **EMPTY 3D STAGES ONLY:** NEVER put humans, faces, bodies, or monsters inside `image_prompt`, `panel_a_prompt`, or `panel_b_prompt`!
 - **SMOOTH CAMERA GLIDES:** Prefer `slow_push_in`, `slow_pull_out`, `pan_left`, `pan_right`, `pan_tilt_up`, `orbit_drift`, `dolly_zoom_vertigo`. Use `crash_zoom`/`jumpscare_lunge` + `impact_flash_at_sec: 0.45` ONLY on real monster scare beats!
 - Keep `"is_narrator": true` on all 2nd-person narration ("you", "your"); set `false` ONLY on quoted character speech (with `"delivery": "whisper"` and `"whisper_silence_cut": true` on hushed warnings).
 - If the story ends with a choice ("Now decide: A or B"), make the final shot `"shot_type": "ab_cliffhanger"` with `ending_choice.enabled=true`, complete `[A]`/`[B]` labels (<=42 chars), and empty-stage `panel_a_prompt` + `panel_b_prompt`.
@@ -402,22 +416,35 @@ def _http_multipart(url: str, fields: list[tuple[str, str]], headers: dict[str, 
         return int(exc.code), exc.read() or b"", str(exc.headers.get("Content-Type", "") if exc.headers else "")
 
 
-def _gen_cloudflare_flux(full_prompt: str, settings: AISettings, seed: int) -> bytes | None:
+_CF_QUOTA_COOLDOWN_UNTIL: float = 0.0
+
+
+def is_cloudflare_on_cooldown() -> bool:
+    return time.monotonic() < _CF_QUOTA_COOLDOWN_UNTIL
+
+
+def _gen_cloudflare_flux(full_prompt: str, settings: AISettings, seed: int, width: int = 576, height: int = 1024) -> bytes | None:
+    global _CF_QUOTA_COOLDOWN_UNTIL
+    if time.monotonic() < _CF_QUOTA_COOLDOWN_UNTIL:
+        return None
     if not (settings.cf_account_id.strip() and settings.cf_api_token.strip()):
         return None
     acct = settings.cf_account_id.strip()
     auth = {"Authorization": f"Bearer {settings.cf_api_token.strip()}"}
     clean_seed = str(int(seed) % 2147483647)
 
-    # 1. Primary: FLUX.2 [klein] 9B & 4B — native 9:16 portrait (576x1024), deterministic seed, AAA 3D lighting
-    for model_9x16 in ("@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-2-klein-4b"):
-        url_m = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model_9x16}"
+    # 1. Primary: FLUX.2 [klein] 4B first (~4x cheaper daily Neurons!) -> 9B fallback
+    for model_m in ("@cf/black-forest-labs/flux-2-klein-4b", "@cf/black-forest-labs/flux-2-klein-9b"):
+        url_m = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model_m}"
         code, body, ctype = _http_multipart(
             url_m,
-            [("prompt", full_prompt[:2000]), ("width", "576"), ("height", "1024"), ("steps", "4"), ("seed", clean_seed)],
+            [("prompt", full_prompt[:2000]), ("width", str(width)), ("height", str(height)), ("steps", "4"), ("seed", clean_seed)],
             headers=auth,
             timeout=35,
         )
+        if code == 429 or b"4006" in body or b"daily free allocation" in body:
+            _CF_QUOTA_COOLDOWN_UNTIL = time.monotonic() + 900.0
+            return None
         if code == 200:
             if "image/" in ctype.lower():
                 return body
@@ -436,6 +463,9 @@ def _gen_cloudflare_flux(full_prompt: str, settings: AISettings, seed: int) -> b
         headers=auth,
         timeout=35,
     )
+    if code == 429 or b"4006" in body or b"daily free allocation" in body:
+        _CF_QUOTA_COOLDOWN_UNTIL = time.monotonic() + 900.0
+        return None
     if code != 200:
         return None
     if "image/" in ctype.lower():
@@ -573,6 +603,57 @@ def generate_dark_horror_art(
             return True
         if on_status:
             on_status(f"{prov} returned no image -> trying next provider.")
+    return False
+
+
+def generate_2d_cutout_sprite(
+    prompt: str,
+    out_path: Path,
+    settings: AISettings,
+    seed: int = 77,
+    on_status: Callable[[str], None] | None = None,
+) -> bool:
+    """Forge a transparent RGBA 2D cartoon-horror cutout sprite on solid `#00FF00` chroma green."""
+    if not prompt or not prompt.strip():
+        return False
+    if out_path.is_file() and out_path.stat().st_size > 1500:
+        return True
+    order = image_provider_order(settings)
+    if not order:
+        return False
+
+    from src.prop_animator import matte_chroma_cutout_rgba
+
+    sprite_prompt = (
+        f"2D flat vector cartoon horror sprite of {prompt.strip()}, bold thick black ink outlines, "
+        "cel-shaded dark horror colors, centered full object inside frame, "
+        "isolated on a solid flat pure bright green #00FF00 chroma key background, "
+        "no floor shadow, no scenery, no text, no watermark"
+    )
+    for prov in order:
+        if prov == "cloudflare" and is_cloudflare_on_cooldown():
+            continue
+        if prov == "aihorde":
+            # Don't block rendering waiting on congested anonymous queue for optional prop cutouts
+            continue
+        raw: bytes | None = None
+        try:
+            if prov == "cloudflare":
+                raw = _gen_cloudflare_flux(sprite_prompt, settings, seed, width=512, height=512)
+            elif prov == "huggingface":
+                raw = _gen_huggingface_flux(sprite_prompt, settings, seed)
+        except Exception:
+            raw = None
+        if raw:
+            cutout = matte_chroma_cutout_rgba(raw, out_size=512)
+            if cutout is not None:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = out_path.with_suffix(".tmp.png")
+                cutout.save(tmp, "PNG", optimize=True)
+                os.replace(tmp, out_path)
+                if on_status:
+                    on_status(f"Cutout 2D sprite forged via {prov}: {out_path.name}")
+                return True
     return False
 
 

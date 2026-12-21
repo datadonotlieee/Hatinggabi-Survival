@@ -644,6 +644,71 @@ _BUILDERS = {
 }
 
 
+def _build_abandoned_bus_interior(w: int, h: int) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """3-plane parallax interior of a dark rusted Philippine provincial bus at 3 AM."""
+    far = _vgrad(w, h, (8, 12, 22), (20, 28, 44)).convert("RGBA")
+    fd = ImageDraw.Draw(far, "RGBA")
+    far = _add_moon(far, int(w * 0.56), int(h * 0.34), int(w * 0.068))
+    fd = ImageDraw.Draw(far, "RGBA")
+    # Distant misty pine/banana silhouettes outside rear emergency window
+    for x in range(0, w, 90):
+        fd.ellipse((x - 60, int(h * 0.42), x + 80, int(h * 0.58)), fill=(10, 16, 26, 235))
+
+    mid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    md = ImageDraw.Draw(mid, "RGBA")
+    # Curved rusted bus walls & ceiling shell
+    md.rectangle((0, 0, w, int(h * 0.25)), fill=(28, 30, 36, 255))
+    md.polygon([(0, int(h * 0.24)), (int(w * 0.20), int(h * 0.30)), (int(w * 0.20), int(h * 0.62)), (0, int(h * 0.78))], fill=(34, 32, 34, 255), outline=OUTLINE, width=6)
+    md.polygon([(w, int(h * 0.24)), (int(w * 0.80), int(h * 0.30)), (int(w * 0.80), int(h * 0.62)), (w, int(h * 0.78))], fill=(34, 32, 34, 255), outline=OUTLINE, width=6)
+    # Rear emergency window frame (transparent aperture reveals moonlit far plane!)
+    wx1, wy1, wx2, wy2 = int(w * 0.22), int(h * 0.30), int(w * 0.78), int(h * 0.52)
+    md.rectangle((wx1, wy1, wx2, wy2), outline=(18, 20, 26, 255), width=14)
+    md.line((wx1 + 60, wy1 + 40, wx1 + 190, wy2 - 30), fill=(182, 208, 238, 90), width=4)
+    md.line((wx2 - 80, wy1 + 20, wx2 - 170, wy2 - 50), fill=(182, 208, 238, 80), width=3)
+    # Overhead metal luggage racks + handrail pipes
+    for side in (-1, 1):
+        cx = w * 0.5
+        md.line((cx + side * w * 0.44, int(h * 0.14), cx + side * w * 0.28, int(h * 0.29)), fill=(62, 66, 74, 255), width=10)
+        md.line((cx + side * w * 0.34, int(h * 0.12), cx + side * w * 0.22, int(h * 0.29)), fill=(52, 54, 60, 255), width=8)
+    # Warm amber ceiling dome lamp glow
+    lamp_halo = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    lhd = ImageDraw.Draw(lamp_halo)
+    lhd.ellipse((w * 0.5 - 240, int(h * 0.08), w * 0.5 + 240, int(h * 0.38)), fill=(255, 198, 96, 62))
+    mid = Image.alpha_composite(mid, lamp_halo.filter(ImageFilter.GaussianBlur(28)))
+    md = ImageDraw.Draw(mid, "RGBA")
+    md.rounded_rectangle((int(w * 0.43), int(h * 0.17), int(w * 0.57), int(h * 0.21)), radius=14, fill=(255, 224, 148, 255), outline=OUTLINE, width=6)
+
+    # Wet center aisle floor with amber puddle reflection
+    md.rectangle((0, int(h * 0.60), w, h), fill=(16, 18, 24, 255))
+    md.polygon([(int(w * 0.35), int(h * 0.60)), (int(w * 0.65), int(h * 0.60)), (int(w * 0.88), h), (int(w * 0.12), h)], fill=(24, 28, 36, 255), outline=OUTLINE, width=4)
+    for ri in range(6):
+        py = int(h * (0.64 + ri * 0.055))
+        pw = int(70 + ri * 38)
+        md.ellipse((int(w * 0.5 - pw), py, int(w * 0.5 + pw), py + 24), fill=(255, 196, 102, max(16, 48 - ri * 5)))
+
+    # Perspective torn vinyl bus seat rows (left & right of open center aisle!)
+    for row in range(3):
+        sc = 0.65 + row * 0.22
+        ry = int(h * (0.52 + row * 0.09))
+        sw = int(w * 0.24 * sc)
+        sh = int(h * 0.16 * sc)
+        md.rounded_rectangle((int(w * 0.12), ry, int(w * 0.12) + sw, ry + sh), radius=18, fill=(58, 66, 62, 255), outline=OUTLINE, width=6)
+        md.rounded_rectangle((int(w * 0.88) - sw, ry, int(w * 0.88), ry + sh), radius=18, fill=(58, 66, 62, 255), outline=OUTLINE, width=6)
+        # Torn foam patch
+        md.polygon([(int(w * 0.16), ry + 26), (int(w * 0.21), ry + 48), (int(w * 0.18), ry + 84)], fill=(122, 92, 62, 255))
+
+    fg = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    fgd = ImageDraw.Draw(fg, "RGBA")
+    # Dark outer seat-back silhouettes framing far left & right edges (center aisle stays clean!)
+    fgd.rounded_rectangle((-30, int(h * 0.66), int(w * 0.16), h + 20), radius=34, fill=(10, 12, 18, 245))
+    fgd.rounded_rectangle((int(w * 0.84), int(h * 0.66), w + 30, h + 20), radius=34, fill=(10, 12, 18, 245))
+    _add_rain_fg(fg, 120, 91, alpha=38)
+    return far.convert("RGB"), mid, fg
+
+
+_BUILDERS["abandoned_bus_interior.png"] = _build_abandoned_bus_interior
+
+
 def load_or_build_parallax_planes(
     bg_name: str,
     bg_dir: Path,

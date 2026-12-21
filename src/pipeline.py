@@ -51,6 +51,7 @@ from src.schema import (
     SceneRenderTelemetry,
     SceneSpec,
     prompt_art_filename,
+    prompt_cutout_filename,
     sanitize_episode_stem,
 )
 from src.seed_demo_assets import ensure_demo_assets
@@ -64,7 +65,7 @@ EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
     "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v5.0-hybrid-2d-in-3d"
+RENDER_CACHE_VERSION = "v6.0-universal-llm-animator"
 
 
 def _emit(
@@ -115,6 +116,9 @@ def _compute_scene_hash(
     for pr in (scene.image_prompt, scene.action_prompt, scene.ending_choice.panel_a_prompt, scene.ending_choice.panel_b_prompt):
         if pr and pr.strip():
             file_sigs.append(_file_sig(assets_dir / "generated" / prompt_art_filename(pr)))
+    for dp in scene.dynamic_props:
+        if dp.sprite_prompt and dp.sprite_prompt.strip():
+            file_sigs.append(_file_sig(assets_dir / "generated" / prompt_cutout_filename(dp.sprite_prompt)))
     if prev_tail_sig:
         file_sigs.append(f"prev:{prev_tail_sig}")
 

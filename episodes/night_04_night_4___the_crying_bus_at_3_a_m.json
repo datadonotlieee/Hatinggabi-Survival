@@ -1,0 +1,779 @@
+{
+  "episode_id": "night_04_night_4___the_crying_bus_at_3_a_m",
+  "title": "Night 4 \u2014 The Crying Bus at 3 A.M.",
+  "subtitle": "Hatinggabi Survival",
+  "night_number": 4,
+  "dawn_countdown_start": "02:00",
+  "continues_from_choice": null,
+  "max_word_cap": 220,
+  "tts_engine": "auto",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "caption_style": "horror_3color",
+  "scenes": [
+    {
+      "scene_id": "shot_01_establishing",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "establishing_wide",
+      "focus_mode": "deep",
+      "animated_prop": "none",
+      "image_prompt": "rain-soaked rusted provincial bus exterior, cracked amber dome lamp flickering, puddles reflecting neon streetlights, abandoned road signs, distant thunderclouds, wet metal grates, empty aisle stretching into darkness, subtle mist curling from floorboards, no figures visible",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.16,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Rain hammers the rusted shell of the bus at three A.M.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "rain",
+            "rust"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "engine_stall.wav",
+          "offset_sec": 0.15,
+          "gain_db": -5.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "fade_black"
+    },
+    {
+      "scene_id": "shot_02_pov_entry",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "pov_dread",
+      "focus_mode": "shallow_closeup",
+      "animated_prop": "none",
+      "image_prompt": "interior bus aisle, wet wooden floor glistening, amber dome lamp sputtering, cracked rearview mirror hanging on side, empty seats with torn fabric, shadows pooling near doors, no occupants",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_right",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.25,
+        "flashlight_sweep": true,
+        "darkness_level": 0.2,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 0.85,
+          "expression": "neutral",
+          "eye_target": "look_camera",
+          "prop": "flashlight",
+          "action": "walk_forward",
+          "facing": "front",
+          "end_position": "center",
+          "end_scale": 0.95,
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Your flashlight cuts the gloom as you step inside.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "flashlight",
+            "gloom"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "tin_roof_scratch.wav",
+          "offset_sec": 0.2,
+          "gain_db": -4.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "whip_pan"
+    },
+    {
+      "scene_id": "shot_03_insert_mirror",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "insert_detail",
+      "focus_mode": "rack_focus_in",
+      "animated_prop": "mirror_shadow_pass",
+      "image_prompt": "close-up of cracked rearview mirror reflecting amber light, droplets clinging to glass, faint silhouette of a bundled blanket on a seat, no human shapes",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_pull_out",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Your beam catches a twitching blanket on a seat.",
+          "delivery": "whisper",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "twitching",
+            "blanket"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.1,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_04_whisper_maria",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "over_shoulder",
+      "focus_mode": "shallow_closeup",
+      "animated_prop": "none",
+      "image_prompt": "over\u2011shoulder view of empty seat, amber lamp halo, rain streaks on window, no characters, only a faint outline of a blanket",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "pan_left",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": false,
+        "darkness_level": 0.19,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "maria",
+          "position": "left",
+          "scale": 0.85,
+          "expression": "whisper_tense",
+          "eye_target": "look_left",
+          "prop": "none",
+          "action": "point_warn",
+          "facing": "three_quarter_right",
+          "end_position": "left",
+          "end_scale": 0.85,
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "maria",
+          "text": "Don\u2019t look at the floor, something crawled under our seat.",
+          "delivery": "whisper",
+          "is_narrator": false,
+          "whisper_silence_cut": true,
+          "red_keywords": [
+            "crawled",
+            "floor"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "cane_rustle.wav",
+          "offset_sec": 0.12,
+          "gain_db": -5.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "glitch_cut"
+    },
+    {
+      "scene_id": "shot_05_sudden_silence",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "high_angle_stalk",
+      "focus_mode": "deep",
+      "animated_prop": "none",
+      "image_prompt": "bus aisle plunged into sudden darkness, amber lamp flickers out, shadows swallow the empty seats, no visible threat yet",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "crash_zoom",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.26,
+        "flashlight_sweep": false,
+        "darkness_level": 0.22,
+        "impact_flash_at_sec": 0.45
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "The crying stops, silence shatters the air.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "silence",
+            "shatters"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heartbeat.wav",
+          "offset_sec": 0.05,
+          "gain_db": -3.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_06_jumpscare",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "ab_cliffhanger",
+      "focus_mode": "shallow_closeup",
+      "animated_prop": "none",
+      "image_prompt": "overhead luggage rack, cracked metal, empty space beneath, faint glint of wet skin, no monster visible yet",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "jumpscare_lunge",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.28,
+        "flashlight_sweep": false,
+        "darkness_level": 0.3,
+        "impact_flash_at_sec": 0.45
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "tiyanak_shadow",
+          "position": "right",
+          "scale": 0.85,
+          "expression": "wide_panic",
+          "eye_target": "look_camera",
+          "prop": "none",
+          "action": "drop_lunge",
+          "facing": "back_three_quarter",
+          "end_position": "right",
+          "end_scale": 1.05,
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "A fanged tiyanak lunges from the rack, eyes blazing.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "fanged",
+            "lunges"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "eerie_cry_echo.wav",
+          "offset_sec": 0.0,
+          "gain_db": -2.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_07_recoil",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "medium_action",
+      "focus_mode": "rack_focus_in",
+      "animated_prop": "none",
+      "image_prompt": "bus aisle, red emergency hammer glinting on floor, wet footprints leading back, no bodies",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_push_in",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.24,
+        "flashlight_sweep": false,
+        "darkness_level": 0.2,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "center",
+          "scale": 0.95,
+          "expression": "dread",
+          "eye_target": "look_left",
+          "prop": "none",
+          "action": "step_back_recoil",
+          "facing": "three_quarter_left",
+          "end_position": "left",
+          "end_scale": 0.85,
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "You stumble back, hammer within reach.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "stumble",
+            "hammer"
+          ],
+          "cyan_keywords": [],
+          "amber_keywords": [],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "heavy_knock.wav",
+          "offset_sec": 0.1,
+          "gain_db": -4.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_08_choice_setup",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "low_angle_reveal",
+      "focus_mode": "deep",
+      "animated_prop": "none",
+      "image_prompt": "wide view of aisle exit, red emergency window cracked, flashlight lying on floor, rain dripping from ceiling, empty space ahead",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": true,
+      "camera": {
+        "effect": "orbit_drift",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": false,
+        "option_a_label": "[A] CHOICE A",
+        "option_b_label": "[B] CHOICE B",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "salt",
+        "option_b_trigger_word": "sprint",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "",
+        "panel_b_prompt": ""
+      },
+      "lighting": {
+        "fog_density": 0.22,
+        "flashlight_sweep": false,
+        "darkness_level": 0.18,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [
+        {
+          "char_id": "juan",
+          "position": "left",
+          "scale": 0.85,
+          "expression": "neutral",
+          "eye_target": "look_right",
+          "prop": "none",
+          "action": "turn_look",
+          "facing": "three_quarter_right",
+          "end_position": "center",
+          "end_scale": 0.95,
+          "flip_x": false
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Now decide: smash the window or hurl your flashlight.",
+          "delivery": "urgent",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "decide",
+            "smash",
+            "hurl"
+          ],
+          "cyan_keywords": [
+            "smash"
+          ],
+          "amber_keywords": [
+            "hurl"
+          ],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "wood_rafter_creak.wav",
+          "offset_sec": 0.15,
+          "gain_db": -5.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    },
+    {
+      "scene_id": "shot_09_ab_cliffhanger",
+      "background": "abandoned_ward_corridor.png",
+      "shot_type": "ab_cliffhanger",
+      "focus_mode": "deep",
+      "animated_prop": "none",
+      "image_prompt": "empty aisle, red emergency window ajar, flashlight on floor, rain streaming through cracked roof, no characters",
+      "action_prompt": "",
+      "dawn_timer_start": null,
+      "video_override": null,
+      "ambient_sfx": "rain_ambience.wav",
+      "ambient_gain_db": -20.0,
+      "drone_sfx": "horror_drone_low.wav",
+      "drone_gain_db": -20.0,
+      "riser_swell": false,
+      "camera": {
+        "effect": "slow_pull_out",
+        "intensity": 0.11,
+        "dutch_deg": 0.0
+      },
+      "impact_shakes": [],
+      "visual_events": [],
+      "ending_choice": {
+        "enabled": true,
+        "option_a_label": "[A] SMASH WINDOW WITH HAMMER",
+        "option_b_label": "[B] HURL FLASHLIGHT DOWN AISLE",
+        "cta_text": "COMMENT A OR B",
+        "option_a_trigger_word": "smash",
+        "option_b_trigger_word": "hurl",
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "empty bus aisle, red emergency window cracked, hammer poised, cyan rim light, no people",
+        "panel_b_prompt": "empty bus aisle, flashlight mid\u2011air, amber rim light, no people"
+      },
+      "lighting": {
+        "fog_density": 0.2,
+        "flashlight_sweep": false,
+        "darkness_level": 0.15,
+        "impact_flash_at_sec": null
+      },
+      "split_screen": {
+        "enabled": false,
+        "layout": "top_bottom",
+        "panel_a_background": null,
+        "panel_a_char_id": null,
+        "panel_a_label": "CHOICE A \u2014 FROZEN",
+        "panel_b_label": "ACTIVE \u2014 YOUR PATH"
+      },
+      "characters": [],
+      "dialogue": [
+        {
+          "speaker": "narrator",
+          "text": "Your fate hangs between steel and light.",
+          "delivery": "baritone",
+          "is_narrator": true,
+          "whisper_silence_cut": false,
+          "red_keywords": [
+            "fate",
+            "steel"
+          ],
+          "cyan_keywords": [
+            "smash"
+          ],
+          "amber_keywords": [
+            "hurl"
+          ],
+          "voice": "default",
+          "speed": 1.03,
+          "pause_after_sec": 0.1
+        }
+      ],
+      "sfx_triggers": [
+        {
+          "sfx_id": "distant_bell_toll.wav",
+          "offset_sec": 0.2,
+          "gain_db": -6.0
+        }
+      ],
+      "min_duration_sec": 1.6,
+      "transition_in": "none"
+    }
+  ]
+}

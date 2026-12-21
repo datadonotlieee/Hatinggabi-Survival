@@ -87,6 +87,12 @@ def prompt_art_filename(prompt: str) -> str:
     digest = hashlib.sha256(prompt.strip().encode("utf-8")).hexdigest()[:16]
     return f"art_{digest}.png"
 
+
+def prompt_cutout_filename(prompt: str) -> str:
+    """Deterministic SHA-256 cached filename for a 2D chroma-cutout sprite."""
+    digest = hashlib.sha256(f"cutout:{prompt.strip()}".encode("utf-8")).hexdigest()[:16]
+    return f"cutout_{digest}.png"
+
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9_-]")
 
 
@@ -129,8 +135,79 @@ class SFXTrigger(BaseModel):
     gain_db: float = Field(default=-6.0, ge=-48.0, le=6.0)
 
 
+EasingType = Literal["smooth", "linear", "ease_in", "ease_out", "overshoot", "pendulum"]
+
+
+class KeyframePoint(BaseModel):
+    """Normalized keyframe node authored by the LLM Animator (or compiler)."""
+
+    t: float = Field(default=0.0, ge=0.0, le=1.0)
+    x: float = Field(default=0.5, ge=-0.4, le=1.4)
+    y: float = Field(default=0.80, ge=-0.3, le=1.3)
+    scale: float = Field(default=1.0, ge=0.15, le=3.0)
+    rot_deg: float = Field(default=0.0, ge=-360.0, le=360.0)
+    opacity: float = Field(default=1.0, ge=0.0, le=1.0)
+    pose: str = Field(default="auto", max_length=32)
+
+
+class ActorOutfitSpec(BaseModel):
+    """LLM-customizable survivor clothing, headwear & held item."""
+
+    top_color: str = Field(default="", max_length=16)
+    accent_color: str = Field(default="", max_length=16)
+    headwear: Literal["none", "guard_cap", "hood", "bandana", "salakot", "nurse_cap"] = "none"
+    hand_item: str = Field(default="", max_length=32)
+
+
+class CreatureAnatomySpec(BaseModel):
+    """Parametric folklore creature builder for ANY new monster prompted in a story."""
+
+    archetype: Literal[
+        "auto",
+        "quadruped_crawler",
+        "headless_humanoid",
+        "floating_spirit_orb",
+        "winged_predator",
+        "towering_brute",
+        "crawling_imp",
+    ] = "auto"
+    body_color: str = Field(default="#8E96A4", max_length=16)
+    eye_color: str = Field(default="#FF3B30", max_length=16)
+    has_horns: bool = False
+    has_fangs: bool = True
+
+
+class VectorShapeSpec(BaseModel):
+    """Declarative 2D vector shape primitive (0..100 local coordinate space)."""
+
+    kind: Literal["rect", "round_rect", "ellipse", "polygon", "line", "wheel", "glow", "label"] = "round_rect"
+    box: list[float] = Field(default_factory=list)
+    points: list[list[float]] = Field(default_factory=list)
+    fill: str = Field(default="#3A4454", max_length=16)
+    outline: str = Field(default="#080A10", max_length=16)
+    outline_w: int = Field(default=6, ge=0, le=14)
+    alpha: int = Field(default=255, ge=0, le=255)
+    text: str = Field(default="", max_length=32)
+    spin_rpm: float = Field(default=0.0, ge=-360.0, le=360.0)
+    swing_deg: float = Field(default=0.0, ge=-90.0, le=90.0)
+
+
+class DynamicPropLayer(BaseModel):
+    """Universal LLM-authored moving 2D prop / vehicle / FX layer with keyframe curves."""
+
+    prop_id: str = Field(default="prop_01", max_length=48)
+    layer: Literal["behind_actors", "in_front_actors"] = "behind_actors"
+    width_px: int = Field(default=320, ge=48, le=1080)
+    height_px: int = Field(default=320, ge=48, le=1400)
+    sprite_prompt: str = Field(default="", max_length=400)
+    shapes: list[VectorShapeSpec] = Field(default_factory=list)
+    keyframes: list[KeyframePoint] = Field(default_factory=list)
+    easing: EasingType = "smooth"
+    light_cone_deg: float | None = Field(default=None, ge=-180.0, le=180.0)
+
+
 class CharacterPlacement(BaseModel):
-    """2D character placement, layered props, eye-tracking, locomotion and facing for a beat."""
+    """2D character placement, layered props, eye-tracking, locomotion, keyframes & outfits."""
 
     char_id: str = Field(..., pattern=r"^[a-zA-Z0-9_-]+$")
     position: Literal["left", "center", "right"] = "center"
@@ -142,6 +219,10 @@ class CharacterPlacement(BaseModel):
     facing: CharFacing = "three_quarter_right"
     end_position: Literal["left", "center", "right"] | None = None
     end_scale: float | None = Field(default=None, ge=0.25, le=2.8)
+    keyframes: list[KeyframePoint] = Field(default_factory=list)
+    easing: EasingType = "smooth"
+    outfit: ActorOutfitSpec | None = None
+    creature: CreatureAnatomySpec | None = None
     flip_x: bool = False
 
 
@@ -259,6 +340,7 @@ class SceneSpec(BaseModel):
     lighting: LightingFX = Field(default_factory=LightingFX)
     split_screen: SplitScreenSpec = Field(default_factory=SplitScreenSpec)
     characters: list[CharacterPlacement] = Field(default_factory=list)
+    dynamic_props: list[DynamicPropLayer] = Field(default_factory=list)
     dialogue: list[DialogueLine] = Field(default_factory=list)
     sfx_triggers: list[SFXTrigger] = Field(default_factory=list)
     min_duration_sec: float = Field(default=1.6, ge=0.5, le=300.0)
