@@ -64,7 +64,7 @@ EMPLOYEE_META: dict[EmployeeId, tuple[str, str]] = {
     "qa_inspector": ("QA Inspector", "v2 Gate 2 Signal & HUD QA"),
 }
 
-RENDER_CACHE_VERSION = "v3.5-graphic-novel-25d"
+RENDER_CACHE_VERSION = "v4.0-cinema-3d-25d"
 
 
 def _emit(
@@ -107,13 +107,16 @@ def _compute_scene_hash(
     scene_index: int,
     is_last_scene: bool,
     assets_dir: Path,
+    prev_tail_sig: str = "",
 ) -> str:
     file_sigs: list[str] = [_file_sig(assets_dir / "bg" / scene.background)]
     if scene.video_override:
         file_sigs.append(_file_sig(assets_dir / scene.video_override))
-    for pr in (scene.image_prompt, scene.ending_choice.panel_a_prompt, scene.ending_choice.panel_b_prompt):
+    for pr in (scene.image_prompt, scene.action_prompt, scene.ending_choice.panel_a_prompt, scene.ending_choice.panel_b_prompt):
         if pr and pr.strip():
             file_sigs.append(_file_sig(assets_dir / "generated" / prompt_art_filename(pr)))
+    if prev_tail_sig:
+        file_sigs.append(f"prev:{prev_tail_sig}")
 
     payload = {
         "cache_ver": RENDER_CACHE_VERSION,
@@ -250,19 +253,24 @@ def run_episode_pipeline(
         cached_reused = 0
         total_scenes = len(script.scenes)
 
-        # 3. 2D ANIMATOR — 3-plane parallax + procedural char_rig + events + A/B split
+        # 3. 2D ANIMATOR — v4 3D-Horror 2.5D Multi-Plane Parallax + Whip/Zoom-Through Cuts
         active_emp = "animator"
-        _emit(on_event, "animator", "working", 2.0, f"Rendering {total_scenes} v2 shot(s) with 3-plane parallax & rigging...", episode_stem)
+        _emit(on_event, "animator", "working", 2.0, f"Rendering {total_scenes} v4 cinema shot(s) with 2.5D depth & whip/zoom transitions...", episode_stem)
+        prev_tail_path: Path | None = None
+        prev_tail_sig = ""
         for s_idx, (scene, plan) in enumerate(zip(script.scenes, scene_plans)):
             is_last = s_idx == total_scenes - 1
-            sc_hash = _compute_scene_hash(script, scene, plan, s_idx, is_last, assets_dir)
+            sc_hash = _compute_scene_hash(script, scene, plan, s_idx, is_last, assets_dir, prev_tail_sig=prev_tail_sig)
             cached_silent = cache_root / f"{scene.scene_id}_{sc_hash}_silent.mp4"
+            cached_tail = cache_root / f"{scene.scene_id}_{sc_hash}_tail.jpg"
             meta_json = cache_root / f"{scene.scene_id}_{sc_hash}_telemetry.json"
 
             if use_cache and cached_silent.is_file() and cached_silent.stat().st_size > 1000 and meta_json.is_file():
                 cached_reused += 1
                 scene_silent_paths.append(cached_silent)
                 telemetries.append(SceneRenderTelemetry.model_validate(json.loads(meta_json.read_text(encoding="utf-8"))))
+                prev_tail_path = cached_tail if cached_tail.is_file() else None
+                prev_tail_sig = sc_hash
                 pct = ((s_idx + 1) / float(total_scenes)) * 100.0
                 _emit(on_event, "animator", "working", pct, f"Cache HIT on {scene.scene_id} [{sc_hash}] (0.0s!)", episode_stem)
                 continue
@@ -286,11 +294,15 @@ def run_episode_pipeline(
                 night_pill_img=night_pill_img,
                 bottom_grad=bottom_grad,
                 on_frame_progress=_on_frame,
+                prev_tail_path=prev_tail_path,
+                out_tail_path=cached_tail,
             )
             os.replace(tmp_silent, cached_silent)
             meta_json.write_text(json.dumps(telem.model_dump()), encoding="utf-8")
             telemetries.append(telem)
             scene_silent_paths.append(cached_silent)
+            prev_tail_path = cached_tail if cached_tail.is_file() else None
+            prev_tail_sig = sc_hash
 
         # Crash-proof cache check: re-render any missing chunk into build_dir before stitch
         for s_idx, (scene, plan, sp) in enumerate(zip(script.scenes, scene_plans, scene_silent_paths)):

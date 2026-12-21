@@ -124,11 +124,14 @@ def detect_tts_backend(
     preferred: str = "auto",
     voices_dir: Path | None = None,
 ) -> str:
-    """Return the active zero-rate-limit TTS backend."""
+    """Return the active neural horror TTS backend (Edge Multilingual -> Aura-2 -> Kokoro INT8 -> mock)."""
     if os.getenv("HATINGGABI_FORCE_MOCK_TTS") == "1" or preferred == "sine-mock":
         return "sine-mock"
 
-    if preferred == "edge":
+    if preferred == "aura":
+        return "cloudflare-aura-2"
+
+    if preferred in ("auto", "edge"):
         try:
             importlib.import_module("edge_tts")
             return "edge-tts"
@@ -136,7 +139,7 @@ def detect_tts_backend(
             pass
 
     vdir = voices_dir or get_default_voices_dir()
-    if preferred in ("auto", "kokoro"):
+    if preferred in ("auto", "kokoro", "edge"):
         try:
             importlib.import_module("kokoro_onnx")
             models = ensure_kokoro_models(vdir, download_if_missing=False)
@@ -160,10 +163,12 @@ def _count_syllables(word: str) -> int:
     return max(1, len(groups))
 
 
-def _prep_text_for_tts(text: str) -> str:
-    """Remove caption asterisks and smooth Philippine folklore pronunciation."""
+def _prep_text_for_tts(text: str, multilingual_native: bool = False) -> str:
+    """Remove caption asterisks and smooth time/Philippine folklore pronunciation."""
     cleaned = text.replace("*", "")
-    for pat, repl in _FOLKLORE_PHONETIC_TEXT:
+    # Time rules (first 5 patterns) apply to ALL engines; phonetic hyphen hacks ONLY apply to US-only Kokoro!
+    rules = _FOLKLORE_PHONETIC_TEXT[:5] if multilingual_native else _FOLKLORE_PHONETIC_TEXT
+    for pat, repl in rules:
         cleaned = pat.sub(repl, cleaned)
     return cleaned
 
@@ -178,7 +183,7 @@ def _infer_is_narrator(line: DialogueLine) -> bool:
 
 
 def _split_clauses_with_words(text: str) -> list[tuple[list[str], float]]:
-    """Split line text into natural spoken clauses while preserving exact tokens."""
+    """Split line text ONLY at full sentence boundaries (. ! ? …) so neural prosody flows naturally!"""
     tokens = text.split()
     if not tokens:
         return []
@@ -191,13 +196,10 @@ def _split_clauses_with_words(text: str) -> list[tuple[list[str], float]]:
         if _ABBREV_END_RE.match(clean) and i < last_i:
             continue
         if clean.endswith(("...", "…")):
-            clauses.append((current, 0.18))
+            clauses.append((current, 0.16))
             current = []
-        elif clean.endswith((".", "!", "?")):
-            clauses.append((current, 0.15))
-            current = []
-        elif clean.endswith((",", ";", ":", "—")):
-            clauses.append((current, 0.09))
+        elif clean.endswith((".", "!", "?")) and i < last_i:
+            clauses.append((current, 0.12))
             current = []
     if current:
         clauses.append((current, 0.0))
@@ -434,6 +436,23 @@ class KokoroLocalEngine:
         gc.collect()
 
 
+def _pick_edge_neural_voice(speaker: str, delivery: DeliveryStyle) -> tuple[str, str]:
+    """Select cinematic documentary/thriller neural voice + pitch tuning."""
+    sp = speaker.lower().strip()
+    is_fem = sp in {"maria", "clara", "ana", "elena", "rosa", "nina", "lola", "bea", "joy", "grace"} or (
+        sp.endswith(("a", "ia", "na", "ra")) and sp not in {"joshua", "kuya", "narrator"}
+    )
+    if is_fem:
+        # Authentic Filipina English neural voice for in-universe survivor lines!
+        return ("en-PH-RosaNeural", "-2Hz" if delivery == "whisper" else "+0Hz")
+    if sp not in ("narrator", "") and delivery != "baritone":
+        # Authentic Filipino male survivor voice for in-universe male lines!
+        return ("en-PH-JamesNeural", "-3Hz")
+    # Flagship documentary/horror Shorts narrator (rich, human, multilingual Tagalog-aware!)
+    pitch = "-7Hz" if delivery == "baritone" else ("-3Hz" if delivery == "urgent" else "-4Hz")
+    return ("en-US-AndrewMultilingualNeural", pitch)
+
+
 def _synthesize_edge_tts(
     text: str,
     speaker: str,
@@ -441,16 +460,16 @@ def _synthesize_edge_tts(
     speed: float,
     out_wav: Path,
 ) -> tuple[float, list[WordTiming]]:
-    """Optional online backup using edge-tts WordBoundary (never required)."""
+    """Primary online neural thriller voice engine with native WordBoundary millisecond sync."""
     import edge_tts  # type: ignore[import-not-found]
 
-    voice = "en-US-ChristopherNeural" if speaker.lower() != "maria" else "en-US-JennyNeural"
-    pct = int(round((speed - 1.0) * 100))
+    voice, pitch = _pick_edge_neural_voice(speaker, delivery)
+    eff_speed = speed * (0.95 if delivery == "whisper" else (1.05 if delivery == "urgent" else 1.02))
+    pct = max(-25, min(35, int(round((eff_speed - 1.0) * 100))))
     rate = f"{pct:+d}%"
-    pitch = "-10Hz" if delivery == "baritone" else ("-4Hz" if delivery == "urgent" else "+2Hz")
     raw_mp3 = out_wav.with_suffix(".edge.mp3")
     raw_words = text.split()
-    tts_text = _prep_text_for_tts(text)
+    tts_text = _prep_text_for_tts(text, multilingual_native=True)
 
     async def _run() -> list[tuple[str, float, float]]:
         comm = edge_tts.Communicate(tts_text, voice=voice, rate=rate, pitch=pitch, boundary="WordBoundary")
@@ -470,7 +489,7 @@ def _synthesize_edge_tts(
     if not ffmpeg_bin:
         raise RuntimeError("ffmpeg required to decode edge-tts MP3.")
     subprocess.run(
-        [ffmpeg_bin, "-y", "-loglevel", "warning", "-i", str(raw_mp3), "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav)],
+        [ffmpeg_bin, "-y", "-loglevel", "error", "-i", str(raw_mp3), "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav)],
         check=True,
         timeout=45,
     )
@@ -478,15 +497,76 @@ def _synthesize_edge_tts(
     with wave.open(str(out_wav), "rb") as wf:
         duration = wf.getnframes() / float(wf.getframerate())
 
-    # Map edge bounds back onto verbatim script tokens (preserving *emphasis*)
+    # Map edge WordBoundary timestamps cleanly onto verbatim script tokens (even when A.M. splits into 2 bounds)
     timings: list[WordTiming] = []
     if len(bounds) == len(raw_words):
         for orig, (_bt, st, en) in zip(raw_words, bounds):
-            timings.append(WordTiming(word=orig, start=round(st, 3), end=round(en, 3)))
+            timings.append(WordTiming(word=orig, start=round(st, 3), end=round(max(st + 0.05, en), 3)))
+    elif bounds and raw_words:
+        # Proportional mapping anchored to actual first/last neural WordBoundary speech window
+        sp_start = bounds[0][1]
+        sp_end = max(sp_start + 0.12, bounds[-1][2])
+        weights = [max(1.0, float(_count_syllables(_strip_emphasis(w))) + 0.12 * len(_strip_emphasis(w))) for w in raw_words]
+        tot_w = sum(weights) or 1.0
+        cur = sp_start
+        span = sp_end - sp_start
+        for orig, wt in zip(raw_words, weights):
+            d_w = span * (wt / tot_w)
+            timings.append(WordTiming(word=orig, start=round(cur, 3), end=round(cur + d_w, 3)))
+            cur += d_w
     else:
         with wave.open(str(out_wav), "rb") as wf:
             pcm = np.frombuffer(wf.readframes(wf.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
         timings = _align_clause_words(raw_words, pcm, SAMPLE_RATE, 0.0)
+    return duration, timings
+
+
+def _synthesize_cloudflare_aura(
+    text: str,
+    speaker: str,
+    delivery: DeliveryStyle,
+    out_wav: Path,
+) -> tuple[float, list[WordTiming]]:
+    """Free-tier Cloudflare Workers AI Deepgram Aura-2 neural voice fallback."""
+    from src.ai_providers import _http_json, load_ai_settings
+
+    s = load_ai_settings()
+    if not (s.cf_account_id.strip() and s.cf_api_token.strip()):
+        raise RuntimeError("Cloudflare credentials not configured for Aura TTS.")
+    sp = speaker.lower().strip()
+    is_fem = sp in {"maria", "clara", "ana", "elena", "rosa", "nina", "lola"} or sp.endswith(("a", "ia"))
+    aura_speaker = "luna" if is_fem else ("orion" if delivery == "urgent" else "draco")
+    tts_text = _prep_text_for_tts(text, multilingual_native=False)
+    raw_mp3 = out_wav.with_suffix(".aura.mp3")
+    for model_id in ("@cf/deepgram/aura-2-en", "@cf/deepgram/aura-1"):
+        sp_use = aura_speaker if "aura-2" in model_id else ("luna" if is_fem else "orion")
+        url = f"https://api.cloudflare.com/client/v4/accounts/{s.cf_account_id.strip()}/ai/run/{model_id}"
+        code, body, _ = _http_json(
+            url,
+            {"text": tts_text, "speaker": sp_use},
+            headers={"Authorization": f"Bearer {s.cf_api_token.strip()}"},
+            timeout=25,
+        )
+        if code == 200 and len(body) > 400:
+            raw_mp3.write_bytes(body)
+            break
+    else:
+        raise RuntimeError("Cloudflare Aura returned non-200 audio.")
+
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        raise RuntimeError("ffmpeg required to decode Aura audio.")
+    subprocess.run(
+        [ffmpeg_bin, "-y", "-loglevel", "error", "-i", str(raw_mp3), "-ar", str(SAMPLE_RATE), "-ac", "1", str(out_wav)],
+        check=True,
+        timeout=45,
+    )
+    raw_mp3.unlink(missing_ok=True)
+    with wave.open(str(out_wav), "rb") as wf:
+        n_frames = wf.getnframes()
+        duration = n_frames / float(wf.getframerate())
+        pcm = np.frombuffer(wf.readframes(n_frames), dtype="<i2").astype(np.float32) / 32768.0
+    timings = _align_clause_words(text.split(), pcm, SAMPLE_RATE, 0.0)
     return duration, timings
 
 
@@ -633,35 +713,66 @@ def build_episode_audio_plan(
                 if (line.delivery == "whisper" or line.whisper_silence_cut) and line_idx > 0:
                     scene_cursor_sec += 0.20
 
-                try:
-                    if selected == "kokoro-onnx-int8" and kokoro_engine is not None:
-                        duration, words = kokoro_engine.synthesize_line(
-                            text=line.text,
-                            speaker=line.speaker,
-                            delivery=line.delivery,
-                            speed=line.speed,
-                            out_wav=raw_wav,
-                        )
-                        align_backend = "kokoro-clause-energy-verbatim"
-                    elif selected == "edge-tts":
-                        duration, words = _synthesize_edge_tts(
-                            text=line.text,
-                            speaker=line.speaker,
-                            delivery=line.delivery,
-                            speed=line.speed,
-                            out_wav=raw_wav,
-                        )
-                        align_backend = "edge-word-boundary-verbatim"
-                    else:
-                        duration, words = _synthesize_sine_mock(
-                            text=line.text,
-                            speaker=line.speaker,
-                            delivery=line.delivery,
-                            speed=line.speed,
-                            out_wav=raw_wav,
-                        )
-                        align_backend = "deterministic-syllable-verbatim"
-                except Exception:
+                # Resilient multi-tier neural voice cascade (Edge Multilingual -> Cloudflare Aura-2 -> Local Kokoro INT8 -> mock)
+                synth_done = False
+                tier_order: list[str]
+                if selected == "edge-tts":
+                    tier_order = ["edge-tts", "cloudflare-aura-2", "kokoro-onnx-int8"]
+                elif selected == "cloudflare-aura-2":
+                    tier_order = ["cloudflare-aura-2", "edge-tts", "kokoro-onnx-int8"]
+                elif selected == "kokoro-onnx-int8":
+                    tier_order = ["kokoro-onnx-int8"]
+                else:
+                    tier_order = ["sine-mock"]
+
+                duration = 0.5
+                words: list[WordTiming] = []
+                for cand_tier in tier_order:
+                    try:
+                        if cand_tier == "edge-tts":
+                            duration, words = _synthesize_edge_tts(
+                                text=line.text,
+                                speaker=line.speaker,
+                                delivery=line.delivery,
+                                speed=line.speed,
+                                out_wav=raw_wav,
+                            )
+                            used_backend = "edge-neural-thriller"
+                            align_backend = "edge-word-boundary-verbatim"
+                            synth_done = True
+                            break
+                        if cand_tier == "cloudflare-aura-2":
+                            duration, words = _synthesize_cloudflare_aura(
+                                text=line.text,
+                                speaker=line.speaker,
+                                delivery=line.delivery,
+                                out_wav=raw_wav,
+                            )
+                            used_backend = "cloudflare-aura-2"
+                            align_backend = "aura-sentence-energy-verbatim"
+                            synth_done = True
+                            break
+                        if cand_tier == "kokoro-onnx-int8":
+                            if kokoro_engine is None:
+                                models = ensure_kokoro_models(vdir, download_if_missing=False)
+                                if models is not None:
+                                    kokoro_engine = KokoroLocalEngine(models[0], models[1])
+                            if kokoro_engine is not None:
+                                duration, words = kokoro_engine.synthesize_line(
+                                    text=line.text,
+                                    speaker=line.speaker,
+                                    delivery=line.delivery,
+                                    speed=line.speed,
+                                    out_wav=raw_wav,
+                                )
+                                used_backend = "kokoro-onnx-int8"
+                                align_backend = "kokoro-sentence-energy-verbatim"
+                                synth_done = True
+                                break
+                    except Exception:
+                        continue
+
+                if not synth_done:
                     used_backend = "sine-mock"
                     align_backend = "deterministic-syllable-verbatim"
                     duration, words = _synthesize_sine_mock(

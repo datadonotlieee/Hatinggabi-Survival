@@ -11,5 +11,5 @@ fastapi>=0.110.0,<1.0.0
 uvicorn>=0.27.0,<1.0.0
 numpy>=1.26.0,<2.3.0
 
-# Optional online backup TTS (never required for unlimited local rendering):
-# edge-tts>=6.1.12
+# Online neural thriller TTS (auto-falls back to local Kokoro-82M INT8 when offline):
+edge-tts>=6.1.12

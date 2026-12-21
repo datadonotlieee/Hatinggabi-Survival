@@ -27,6 +27,7 @@ LAST_DIRECTOR_INFO: dict[str, str] = {"used": "", "note": ""}
 from src.schema import (
     EpisodeScript,
     StoryboardSubmission,
+    _smart_choice_badge,
     format_mmss,
     parse_mmss,
     sanitize_episode_stem,
@@ -252,15 +253,26 @@ def _split_long_beat_to_shots(beat_text: str) -> list[tuple[list[str], str, bool
     if not body:
         return []
 
-    is_split_beat = any("split" in t for t in tags) or bool(re.search(r"(?i)\bif you took choice\b", body))
-    if is_split_beat or len(body.split()) <= 16:
+    is_decide_whole = bool(re.search(r"(?i)\bnow(?:\s+you)?\s+decide\b", body))
+    if len(body.split()) <= 11:
         return [(tags, explicit_speaker, bool(explicit_speaker), body)]
 
-    # Split at sentence boundaries (protecting A.M./P.M.)
+    # Split at sentence boundaries AND dramatic clause dashes/semicolons for brisk 2.2-3.3s pacing
     safe = re.sub(r"(?i)\b([ap])\.m\.", r"\1_M_", body)
-    parts = [p.replace("_M_", ".M.").strip() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z])", safe) if p.strip()]
-    if len(parts) <= 1:
+    parts = [p.replace("_M_", ".M.").strip() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'])|(?<=—)\s+|(?<=;)\s+", safe) if p.strip()]
+    # Further split any non-decision sentence > 15 words at a natural comma pause
+    refined: list[str] = []
+    for part in parts:
+        words = part.split()
+        if len(words) > 15 and not re.search(r"(?i)\bnow(?:\s+you)?\s+decide\b", part) and "," in part:
+            mid_parts = [mp.strip() for mp in re.split(r"(?<=,)\s+", part, maxsplit=1) if mp.strip()]
+            if len(mid_parts) == 2 and len(mid_parts[0].split()) >= 5 and len(mid_parts[1].split()) >= 5:
+                refined.extend(mid_parts)
+                continue
+        refined.append(part)
+    if len(refined) <= 1 and is_decide_whole:
         return [(tags, explicit_speaker, bool(explicit_speaker), body)]
+    parts = refined if len(refined) > 1 else [body]
 
     shots: list[tuple[list[str], str, bool, str]] = []
     for p_idx, part in enumerate(parts):
@@ -275,21 +287,36 @@ def _split_long_beat_to_shots(beat_text: str) -> list[tuple[list[str], str, bool
 
 def _build_art_prompt(bg: str, shot_type: str, text: str, chars: list[dict[str, Any]], monster: str | None) -> str:
     env_desc = _BG_ENV_DESC.get(bg, bg.replace(".png", "").replace("_", " "))
+    low = text.lower()
+    if "bus" in low:
+        env_desc = "rusted abandoned Philippine provincial bus interior at 3 AM, torn vinyl seats, wet puddle aisle, flickering warm amber ceiling dome lamp, rain streaking cracked glass windows"
+    elif "mirror" in low:
+        env_desc = "cracked wet rearview mirror inside dark rusted Philippine provincial bus, dashboard glow and rain-streaked windshield behind"
+    elif "luggage" in low or "rack" in low:
+        env_desc = "rusted metal overhead luggage rack above torn seats inside dark Philippine provincial bus, cold moonlight and flashlight edge glow"
+
     angle_map = {
-        "establishing_wide": "wide establishing cinematic shot, deep atmospheric fog",
-        "medium_action": "tense medium shot, dramatic side rim lighting",
-        "closeup_emotion": "tight dramatic close-up on terrified eyes and face, shallow depth of field",
-        "insert_detail": "dramatic macro insert detail shot, wet textures and stark contrast",
-        "pov_dread": "first-person POV flashlight beam slicing through dense darkness",
-        "low_angle_reveal": "ominous low-angle upward tilt reveal making creature tower into frame",
-        "ab_cliffhanger": "split dramatic thriller composition facing imminent danger",
+        "establishing_wide": "low symmetrical wide 3D perspective establishing shot, volumetric light beam cutting through rain mist",
+        "medium_action": "dynamic 35mm 3D medium tracking shot, bright warm practical rim light against deep midnight shadows",
+        "closeup_emotion": "tight 85mm 3D close-up on terrified Filipino survivor face with glistening sweat and wide eyes reflecting amber light, shallow depth of field",
+        "insert_detail": "extreme macro 3D object close-up with razor-sharp wet specular detail and dramatic spotlighting",
+        "pov_dread": "first-person POV hands gripping bright white LED flashlight beam slicing into claustrophobic darkness",
+        "over_shoulder": "claustrophobic over-the-shoulder 3D camera angle behind soaked survivor staring toward threat in the shadows",
+        "low_angle_reveal": "18mm worm's-eye low-angle upward tilt reveal with ominous overhead backlighting",
+        "high_angle_stalk": "eerie high-corner rafters downward 3D surveillance angle isolating survivor below",
+        "ab_cliffhanger": "high-tension 3D thriller split action framing facing imminent supernatural threat",
     }
-    angle = angle_map.get(shot_type, "cinematic thriller shot")
-    subjects = ", ".join(c["char_id"].replace("_", " ") for c in chars) if chars else "empty ominous scene"
-    if monster and monster not in subjects:
-        subjects += f", towering {monster.replace('_', ' ')} silhouette with glowing crimson eyes"
-    clean_beat = re.sub(r"\s+", " ", text)[:130]
-    return f"{angle}, {env_desc}, featuring {subjects}, mood of: {clean_beat}"
+    angle = angle_map.get(shot_type, "cinematic 3D horror shot")
+    char_desc_map = {
+        "maria": "young Filipina woman in soaked dark-teal cardigan with dark ponytail",
+        "juan": "young Filipino man in rain-soaked olive field jacket",
+    }
+    subj_parts = [char_desc_map.get(c["char_id"], c["char_id"].replace("_", " ")) for c in chars]
+    subjects = ", ".join(subj_parts) if subj_parts else "ominous unoccupied foreground detail"
+    if monster:
+        subjects += f", terrifying 3D Philippine folklore {monster.replace('_shadow', '').replace('_', ' ')} with glistening fangs and glowing eyes emerging from shadow"
+    clean_beat = re.sub(r"\s+", " ", text)[:140]
+    return f"{angle}, {env_desc}, subject: {subjects}, dramatic scene action: {clean_beat}"
 
 
 def _detect_episode_cast(raw_beats: list[str]) -> tuple[str, str]:
@@ -418,66 +445,66 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
             active_char = speaker if speaker != "narrator" else lead_male
             characters = [{"char_id": active_char, "position": "center", "scale": 1.0, "expression": "wide_panic" if is_named_dialogue else "dread", "eye_target": "look_left" if idx % 2 else "look_right", "prop": "warning_hand" if is_named_dialogue else lead_prop}]
 
-        # Varied shot grammar & focus modes (never repeat shot_type twice!)
+        # Varied 8-angle cinema shot grammar & focus modes (never repeat shot_type twice!)
         if has_ab_dilemma:
             shot_type, focus_mode = "ab_cliffhanger", "deep"
         elif is_jumpscare:
             shot_type, focus_mode = "low_angle_reveal", "rack_focus_in"
         elif is_whisper:
             shot_type, focus_mode = "closeup_emotion", "vignette_pulse"
-        elif is_split:
-            shot_type, focus_mode = "medium_action", "deep"
+        elif any(k in body_lower for k in ("mirror", "blanket", "scratch", "clock", "blood", "footprint", "door", "window", "phone")):
+            shot_type = "insert_detail" if prev_shot_type != "insert_detail" else "over_shoulder"
+            focus_mode = "shallow_closeup"
         elif idx == 0:
             shot_type, focus_mode = "establishing_wide", "rack_focus_in"
-        elif "flashlight" in body_lower or "stalks" in body_lower or "milepost" in body_lower:
-            shot_type, focus_mode = "pov_dread" if prev_shot_type != "pov_dread" else "insert_detail", "shallow_closeup"
+        elif "flashlight" in body_lower or "beam" in body_lower or "milepost" in body_lower:
+            shot_type, focus_mode = ("pov_dread" if prev_shot_type != "pov_dread" else "over_shoulder"), "shallow_closeup"
         else:
-            shot_type = "medium_action" if prev_shot_type != "medium_action" else "closeup_emotion"
-            focus_mode = "deep" if shot_type == "medium_action" else "shallow_closeup"
+            cycle_shots = ("over_shoulder", "medium_action", "high_angle_stalk", "closeup_emotion", "low_angle_reveal")
+            shot_type = cycle_shots[idx % len(cycle_shots)]
+            if shot_type == prev_shot_type:
+                shot_type = cycle_shots[(idx + 1) % len(cycle_shots)]
+            focus_mode = "deep" if shot_type in ("medium_action", "high_angle_stalk") else "shallow_closeup"
         prev_shot_type = shot_type
 
-        # Camera & Lighting
+        # Dynamic Camera & Seamless Transitions (Whip-Pan / Zoom-Through / Dolly-Zoom)
         if is_jumpscare:
-            camera = {"effect": "crash_zoom", "intensity": 0.19, "dutch_deg": -3.5}
-            lighting = {"fog_density": 0.28, "darkness_level": 0.28, "flashlight_sweep": False, "impact_flash_at_sec": 0.55}
+            camera = {"effect": "jumpscare_lunge", "intensity": 0.22, "dutch_deg": -4.0}
+            lighting = {"fog_density": 0.24, "darkness_level": 0.16, "flashlight_sweep": False, "impact_flash_at_sec": 0.48}
             transition = "glitch_cut"
-            sfx = _pick_foley_sfx(body_lower, bg, False) + [{"sfx_id": "roof_breach_boom.wav", "offset_sec": 0.55, "gain_db": -2.5}]
+            sfx = _pick_foley_sfx(body_lower, bg, False) + [{"sfx_id": "roof_breach_boom.wav", "offset_sec": 0.48, "gain_db": -2.5}]
         elif has_ab_dilemma:
-            camera = {"effect": "handheld_tremor", "intensity": 0.08, "dutch_deg": 0.0}
-            lighting = {"fog_density": 0.22, "darkness_level": 0.28, "flashlight_sweep": False}
-            transition = "glitch_cut"
-            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.25, "gain_db": -6.0}]
+            camera = {"effect": "handheld_tremor", "intensity": 0.10, "dutch_deg": 0.0}
+            lighting = {"fog_density": 0.20, "darkness_level": 0.20, "flashlight_sweep": False}
+            transition = "whip_pan"
+            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.20, "gain_db": -5.5}]
         elif is_whisper:
-            camera = {"effect": "slow_push_in", "intensity": 0.11, "dutch_deg": 0.0}
-            lighting = {"fog_density": 0.34, "darkness_level": 0.44, "flashlight_sweep": True}
-            transition = "fade_black"
-            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.20, "gain_db": -7.5}] + _pick_foley_sfx(body_lower, bg, False)
-        elif is_split:
-            camera = {"effect": "pan_right", "intensity": 0.08, "dutch_deg": 0.0}
-            lighting = {"fog_density": 0.24, "darkness_level": 0.28, "flashlight_sweep": True}
-            transition = "glitch_cut"
-            sfx = _pick_foley_sfx(body_lower, bg, False) or [{"sfx_id": "wood_rafter_creak.wav", "offset_sec": 0.35, "gain_db": -6.5}]
+            camera = {"effect": "dolly_zoom_vertigo", "intensity": 0.14, "dutch_deg": 0.0}
+            lighting = {"fog_density": 0.28, "darkness_level": 0.28, "flashlight_sweep": True}
+            transition = "zoom_through"
+            sfx = [{"sfx_id": "heartbeat.wav", "offset_sec": 0.15, "gain_db": -7.0}] + _pick_foley_sfx(body_lower, bg, False)
         else:
-            eff = ("slow_push_in", "dutch_tilt", "handheld_tremor", "pan_left")[idx % 4]
-            camera = {"effect": eff, "intensity": 0.09, "dutch_deg": 2.6 if eff == "dutch_tilt" else 0.0}
-            lighting = {"fog_density": 0.28, "darkness_level": 0.26, "flashlight_sweep": "flashlight" in body_lower}
-            transition = "fade_black" if idx == 0 else "none"
+            eff = ("slow_push_in", "orbit_drift", "pan_tilt_up", "dutch_tilt", "crash_zoom", "pan_left")[idx % 6]
+            camera = {"effect": eff, "intensity": 0.13, "dutch_deg": 3.0 if eff == "dutch_tilt" else 0.0}
+            lighting = {"fog_density": 0.22, "darkness_level": 0.18, "flashlight_sweep": "flashlight" in body_lower}
+            transition = "fade_black" if idx == 0 else (("zoom_through" if shot_type in ("insert_detail", "closeup_emotion") else "whip_pan"))
             sfx = _pick_foley_sfx(body_lower, bg, idx == 0)
 
-        # Ending A/B choice metadata & bespoke panel art prompts
+        # Ending A/B choice metadata & bespoke panel art prompts (word-safe auto-fit labels!)
         ab_m = re.search(r"(?i)\bnow(?:\s+you)?\s+decide\s*:\s*([^,.;!?]+?)\s*,?\s+or\s+([^.!?]+)", body)
         cyan_kws: list[str] = []
         amber_kws: list[str] = []
         if ab_m:
             opt_a, opt_b = ab_m.group(1).strip(), ab_m.group(2).strip()
-            a_lbl, b_lbl = f"[A] {opt_a.upper()[:30]}", f"[B] {opt_b.upper()[:30]}"
+            a_lbl = _smart_choice_badge("[A]", opt_a, max_chars=44)
+            b_lbl = _smart_choice_badge("[B]", opt_b, max_chars=44)
             a_trig = next((w.lower().strip(".,!?") for w in opt_a.split() if len(w) >= 3 and w.lower() not in {"the", "for", "your", "out", "into"}), "flip")
             b_trig = next((w.lower().strip(".,!?") for w in opt_b.split() if len(w) >= 3 and w.lower() not in {"the", "for", "your", "out", "into"}), "sprint")
             cyan_kws = [a_trig]
             amber_kws = [b_trig]
             env_ctx = _BG_ENV_DESC.get(bg, bg.replace("_", " "))
-            pa_prompt = f"dramatic cyan rim-lit action frame, terrified survivor {opt_a} in {env_ctx}, tense horror atmosphere"
-            pb_prompt = f"dramatic amber rim-lit action frame, panicked survivor {opt_b} in {env_ctx}, dynamic motion blur, rain"
+            pa_prompt = f"dramatic 3D horror action shot with bright cyan rim lighting, terrified Filipino survivor {opt_a} inside {env_ctx}, wet rain reflections"
+            pb_prompt = f"dramatic 3D horror action shot with glowing amber rim lighting, panicked Filipino survivor {opt_b} inside {env_ctx}, dynamic motion energy"
         else:
             a_lbl, b_lbl, a_trig, b_trig, pa_prompt, pb_prompt = "[A] CHOICE A", "[B] CHOICE B", "salt", "sprint", "", ""
 
@@ -493,26 +520,31 @@ def _compile_storyboard_local(sub: StoryboardSubmission) -> EpisodeScript:
             "panel_b_prompt": pb_prompt,
         }
 
+        # Replace confusing mid-episode "OTHER PATH — FROZEN" boxes with clean full-screen cutaway shots!
         split_spec = {
-            "enabled": is_split,
-            "layout": "side_by_side_recap" if is_split else "top_bottom",
-            "panel_a_background": (panel_a_bg or "abandoned_chapel_corridor.png") if is_split else None,
-            "panel_a_char_id": lead_female if is_split else None,
+            "enabled": False,
+            "layout": "top_bottom",
+            "panel_a_background": None,
+            "panel_a_char_id": None,
             "panel_a_label": "OTHER PATH — FROZEN",
             "panel_b_label": "ACTIVE — YOUR PATH",
         }
 
         img_prompt = _build_art_prompt(bg, shot_type, body, characters, monster)
+        act_prompt = ""
+        if is_jumpscare or (shot_type in ("low_angle_reveal", "insert_detail") and idx % 3 == 1):
+            act_prompt = f"{img_prompt}, SUDDEN ACTION 1 SECOND LATER: threat lunging sharply closer into foreground light with razor focus and intense crimson highlight"
         exclude_red = set(cyan_kws + amber_kws)
         total_words += len(body.split())
 
         scenes.append(
             {
-                "scene_id": f"shot_{idx + 1:02d}_{'cliffhanger' if has_ab_dilemma else ('reveal' if is_jumpscare else ('whisper' if is_whisper else ('split' if is_split else shot_type[:8])))}",
+                "scene_id": f"shot_{idx + 1:02d}_{'cliffhanger' if has_ab_dilemma else ('reveal' if is_jumpscare else ('whisper' if is_whisper else shot_type[:8]))}",
                 "background": bg,
                 "shot_type": shot_type,
                 "focus_mode": focus_mode,
                 "image_prompt": img_prompt,
+                "action_prompt": act_prompt,
                 "ambient_sfx": "rain_ambience.wav",
                 "ambient_gain_db": -20.0,
                 "drone_sfx": "horror_drone_low.wav",

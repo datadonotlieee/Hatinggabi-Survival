@@ -47,7 +47,9 @@ ShotType = Literal[
     "closeup_emotion",
     "insert_detail",
     "pov_dread",
+    "over_shoulder",
     "low_angle_reveal",
+    "high_angle_stalk",
     "ab_cliffhanger",
 ]
 FocusMode = Literal["deep", "rack_focus_in", "shallow_closeup", "vignette_pulse"]
@@ -144,8 +146,8 @@ class EndingChoiceSpec(BaseModel):
     """Mandatory stacked vertical A/B cliffhanger split-screen spec."""
 
     enabled: bool = False
-    option_a_label: str = Field(default="[A] SALT THE GAP", max_length=48)
-    option_b_label: str = Field(default="[B] SPRINT INTO THE DARK", max_length=48)
+    option_a_label: str = Field(default="[A] SALT THE GAP", max_length=64)
+    option_b_label: str = Field(default="[B] SPRINT INTO THE DARK", max_length=64)
     cta_text: str = Field(default="COMMENT A OR B", max_length=36)
     option_a_trigger_word: str = Field(default="salt", max_length=32)
     option_b_trigger_word: str = Field(default="sprint", max_length=32)
@@ -195,6 +197,8 @@ class CameraMotion(BaseModel):
         "dutch_tilt",
         "handheld_tremor",
         "jumpscare_lunge",
+        "dolly_zoom_vertigo",
+        "orbit_drift",
     ] = "slow_push_in"
     intensity: float = Field(default=0.08, ge=0.0, le=0.35)
     dutch_deg: float = Field(default=0.0, ge=-15.0, le=15.0)
@@ -207,7 +211,8 @@ class SceneSpec(BaseModel):
     background: str = Field(..., pattern=r"^[a-zA-Z0-9_.-]+$")
     shot_type: ShotType = "medium_action"
     focus_mode: FocusMode = "deep"
-    image_prompt: str = Field(default="", max_length=700)
+    image_prompt: str = Field(default="", max_length=800)
+    action_prompt: str = Field(default="", max_length=800)
     dawn_timer_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     video_override: str | None = Field(default=None, max_length=240)
     ambient_sfx: str | None = Field(default="rain_ambience.wav", pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -224,8 +229,8 @@ class SceneSpec(BaseModel):
     characters: list[CharacterPlacement] = Field(default_factory=list)
     dialogue: list[DialogueLine] = Field(default_factory=list)
     sfx_triggers: list[SFXTrigger] = Field(default_factory=list)
-    min_duration_sec: float = Field(default=2.0, ge=0.5, le=300.0)
-    transition_in: Literal["none", "fade_black", "glitch_cut"] = "fade_black"
+    min_duration_sec: float = Field(default=1.6, ge=0.5, le=300.0)
+    transition_in: Literal["none", "fade_black", "glitch_cut", "whip_pan", "zoom_through"] = "whip_pan"
 
 
 class EpisodeScript(BaseModel):
@@ -238,7 +243,7 @@ class EpisodeScript(BaseModel):
     dawn_countdown_start: str = Field(default="02:30", pattern=r"^\d{2}:\d{2}$")
     continues_from_choice: Literal["A", "B"] | None = None
     max_word_cap: int = Field(default=190, ge=20, le=5000)
-    tts_engine: Literal["auto", "kokoro", "edge", "sine-mock"] = "auto"
+    tts_engine: Literal["auto", "kokoro", "edge", "aura", "sine-mock"] = "auto"
     width: Literal[1080] = VIDEO_WIDTH
     height: Literal[1920] = VIDEO_HEIGHT
     fps: Literal[30] = VIDEO_FPS
@@ -392,7 +397,7 @@ class StoryboardSubmission(BaseModel):
     night_number: int = Field(default=6, ge=1, le=999)
     continues_from_choice: Literal["A", "B"] | None = None
     dawn_countdown_start: str = Field(default="02:30", pattern=r"^\d{2}:\d{2}$")
-    tts_engine: Literal["auto", "kokoro", "edge", "sine-mock"] = "auto"
+    tts_engine: Literal["auto", "kokoro", "edge", "aura", "sine-mock"] = "auto"
     storyboard_text: str = Field(..., min_length=8, max_length=8000)
 
 
@@ -437,6 +442,20 @@ def _first_trigger_word(phrase: str, fallback: str) -> str:
     return fallback
 
 
+def _smart_choice_badge(prefix: str, phrase: str, max_chars: int = 44) -> str:
+    up = re.sub(r"\s+", " ", phrase.strip()).upper()
+    if len(up) <= max_chars:
+        return f"{prefix} {up}"
+    words = up.split()
+    acc: list[str] = []
+    for w in words:
+        cand = " ".join(acc + [w])
+        if len(cand) > max_chars and acc:
+            break
+        acc.append(w)
+    return f"{prefix} {' '.join(acc)}"
+
+
 def resolve_ending_choice(scene: SceneSpec, is_last_scene: bool) -> EndingChoiceSpec:
     """Return explicit ending_choice or auto-detect A/B dilemma on the final scene."""
     if scene.ending_choice.enabled:
@@ -449,8 +468,8 @@ def resolve_ending_choice(scene: SceneSpec, is_last_scene: bool) -> EndingChoice
             opt_b = m.group(2).strip()
             return EndingChoiceSpec(
                 enabled=True,
-                option_a_label=f"[A] {opt_a.upper()[:30]}",
-                option_b_label=f"[B] {opt_b.upper()[:30]}",
+                option_a_label=_smart_choice_badge("[A]", opt_a, max_chars=44),
+                option_b_label=_smart_choice_badge("[B]", opt_b, max_chars=44),
                 cta_text="COMMENT A OR B",
                 option_a_trigger_word=_first_trigger_word(opt_a, "salt"),
                 option_b_trigger_word=_first_trigger_word(opt_b, "sprint"),

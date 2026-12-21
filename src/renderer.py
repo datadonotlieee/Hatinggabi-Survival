@@ -60,7 +60,7 @@ CHAR_TARGET_HEIGHT = 840
 # Exact 9:16 safe-zone HUD coordinates (left=52..right=925, top=140..bottom=1710)
 NIGHT_PILL_BOX = (56, 152, 304, 218)
 DAWN_PANEL_BOX = (540, 148, 916, 224)
-CAPTION_ZONE_BOX = (58, 1498, 916, 1690)  # y = 78%..88%
+CAPTION_ZONE_BOX = (58, 1388, 916, 1636)  # y = 72%..85% (benchmark high-impact Shorts zone)
 AB_TOP_PANEL = (58, 346, 916, 868)        # y = 18%..45.2%
 AB_CTA_STRIP = (210, 880, 764, 928)       # pulsing divider strip
 AB_BOT_PANEL = (58, 940, 916, 1460)       # y = 49%..76%
@@ -271,16 +271,32 @@ def _compute_camera_params(
         dy = math.cos(time_sec * 4.7) * amp * 0.52 + math.sin(time_sec * 9.3) * amp * 0.18
         tilt_deg += math.sin(time_sec * 2.4) * 0.85
     elif eff == "jumpscare_lunge":
-        if progress < 0.65:
-            zoom = 1.0 + (progress / 0.65) * 0.09
+        if progress < 0.52:
+            zoom = 1.02 + (progress / 0.52) * 0.08
         else:
-            p = (progress - 0.65) / 0.35
-            lunge = p ** 2.4
-            zoom = 1.09 + lunge * (0.28 + intensity * 0.9)
+            p = (progress - 0.52) / 0.48
+            lunge = p ** 2.1
+            zoom = 1.10 + lunge * (0.30 + intensity * 0.95)
             dx = math.sin(time_sec * 34.0) * 18.0 * lunge
             dy = math.cos(time_sec * 29.0) * 14.0 * lunge
+    elif eff == "dolly_zoom_vertigo":
+        # Classic horror Vertigo effect: foreground looms in while background warps wide
+        zoom = 1.04 + (0.14 + intensity * 0.85) * smooth
+        dy = (0.5 - smooth) * 44.0
+        tilt_deg += math.sin(progress * math.pi) * 1.8
+    elif eff == "orbit_drift":
+        # 3D arc camera circling subject laterally with counter-parallax
+        zoom = 1.10 + intensity * 0.45 * math.sin(progress * math.pi)
+        dx = (smooth - 0.5) * 165.0
+        dy = math.sin(progress * math.pi) * -28.0
+        tilt_deg += (smooth - 0.5) * 2.2
     else:
-        zoom = 1.0
+        zoom = 1.02
+
+    # Continuous organic handheld breathing so NO shot ever feels frozen like a slide
+    if eff != "static":
+        dx += math.sin(time_sec * 1.85 + 0.7) * 5.5 + math.sin(time_sec * 4.3) * 1.8
+        dy += math.cos(time_sec * 1.45 + 0.3) * 4.5 + math.cos(time_sec * 3.7) * 1.5
 
     # Synced impact recoil shakes (SFX hits!)
     for sh in scene.impact_shakes:
@@ -299,6 +315,135 @@ def _compute_camera_params(
         dy += math.cos(time_sec * 47.0) * 15.0 * decay
 
     return zoom, dx, dy, tilt_deg
+
+
+def _perspective_25d_crop(
+    src: Image.Image,
+    zoom: float,
+    dx: float,
+    dy: float,
+    yaw_px: float = 0.0,
+    pitch_px: float = 0.0,
+    out_w: int = VIDEO_WIDTH,
+    out_h: int = VIDEO_HEIGHT,
+) -> Image.Image:
+    """Fast 2.5D perspective keystone + sub-pixel zoom/pan using Pillow QUAD transform."""
+    if abs(yaw_px) < 0.6 and abs(pitch_px) < 0.6:
+        return _subpixel_box_resize(src, zoom, dx, dy, out_w=out_w, out_h=out_h)
+    ow, oh = src.size
+    eff_zoom = max(1.02, zoom)
+    inv_scale = (ow / float(out_w)) / eff_zoom
+    half_vw = out_w * 0.5 * inv_scale
+    half_vh = out_h * 0.5 * inv_scale
+    cx = max(half_vw + abs(yaw_px) + 2.0, min(ow - half_vw - abs(yaw_px) - 2.0, ow * 0.5 + dx))
+    cy = max(half_vh + abs(pitch_px) + 2.0, min(oh - half_vh - abs(pitch_px) - 2.0, oh * 0.5 + dy))
+    x0, y0, x1, y1 = cx - half_vw, cy - half_vh, cx + half_vw, cy + half_vh
+    # Subtle 3D keystone perspective quad (UL, LL, LR, UR)
+    quad = (
+        x0 - yaw_px * 0.5, y0 + yaw_px * 0.35 - pitch_px * 0.4,
+        x0 - yaw_px * 0.5, y1 - yaw_px * 0.35 - pitch_px * 0.4,
+        x1 + yaw_px * 0.5, y1 + yaw_px * 0.35 + pitch_px * 0.4,
+        x1 + yaw_px * 0.5, y0 - yaw_px * 0.35 + pitch_px * 0.4,
+    )
+    return src.transform((out_w, out_h), Image.Transform.QUAD, quad, Image.Resampling.BILINEAR)
+
+
+def _build_ai_foreground_plane(ai_rgb: Image.Image) -> Image.Image:
+    """Extract a feathered near-camera 2.5D foreground depth plane (edges + lower ground) in ~15ms."""
+    ow, oh = ai_rgb.size
+    qw, qh = ow // 4, oh // 4
+    small = np.asarray(ai_rgb.resize((qw, qh), Image.Resampling.BILINEAR), dtype=np.float32)
+    lum = 0.299 * small[:, :, 0] + 0.587 * small[:, :, 1] + 0.114 * small[:, :, 2]
+    # Local structure/edge saliency so foreground frames, seats, pillars & wet floor separate cleanly
+    gx = np.abs(np.diff(lum, axis=1, prepend=lum[:, :1]))
+    gy = np.abs(np.diff(lum, axis=0, prepend=lum[:1, :]))
+    edge = np.clip((gx + gy) / 52.0, 0.0, 1.0)
+
+    yy, xx = np.mgrid[0:qh, 0:qw].astype(np.float32)
+    nx = (xx / float(max(1, qw - 1))) * 2.0 - 1.0
+    ny = yy / float(max(1, qh - 1))
+    # Near-camera perimeter + ground perspective ramp (keeps center subject clean in midground)
+    side_frame = np.clip((np.abs(nx) - 0.62) / 0.38, 0.0, 1.0) ** 1.3
+    ground_ramp = np.clip((ny - 0.72) / 0.28, 0.0, 1.0) ** 1.4
+    top_rafter = np.clip((0.16 - ny) / 0.16, 0.0, 1.0) ** 1.5
+    geom = np.maximum(np.maximum(side_frame * 0.85, ground_ramp * 0.90), top_rafter * 0.65)
+    alpha_q = np.clip(geom * (0.55 + 0.55 * edge) * 215.0, 0.0, 210.0).astype(np.uint8)
+    alpha_mask = Image.fromarray(alpha_q, mode="L").filter(ImageFilter.GaussianBlur(radius=4)).resize((ow, oh), Image.Resampling.BILINEAR)
+    fg = ai_rgb.convert("RGBA")
+    fg.putalpha(alpha_mask)
+    return fg
+
+
+def _apply_practical_flicker_and_rain(canvas_rgba: Image.Image, scene_t: float, seed_idx: int, is_scare: bool) -> Image.Image:
+    """Animate horror practical light bulb flicker + specular rain/dust streaks so frames feel alive."""
+    # Organic multi-harmonic tungsten bulb flicker
+    flicker = 1.0 + 0.035 * math.sin(scene_t * 13.7 + seed_idx) + 0.025 * math.sin(scene_t * 29.3)
+    if is_scare and 0.28 <= (scene_t % 1.7) <= 0.36:
+        flicker *= 0.80  # Creepy voltage dip right on tension beat
+    if abs(flicker - 1.0) > 0.012:
+        arr = np.array(canvas_rgba, dtype=np.float32, copy=True)
+        arr[:, :, :3] = np.clip(arr[:, :, :3] * flicker, 0.0, 255.0)
+        canvas_rgba = Image.fromarray(arr.astype(np.uint8), mode="RGBA")
+
+    d = ImageDraw.Draw(canvas_rgba, "RGBA")
+    # Crisp foreground wet rain streaks & floating dust motes catching light
+    for i in range(18):
+        rx = int((i * 73 + seed_idx * 41 + scene_t * (260.0 + (i % 4) * 35.0)) % (VIDEO_WIDTH + 60)) - 30
+        ry = int((i * 131 + scene_t * (880.0 + (i % 3) * 140.0)) % (VIDEO_HEIGHT + 100)) - 50
+        alpha = 36 + (i % 4) * 14
+        d.line((rx, ry, rx - 14, ry + 48), fill=(215, 232, 255, alpha), width=2)
+    for m in range(12):
+        mx = int((m * 97 + seed_idx * 53 + math.sin(scene_t * 1.3 + m) * 45.0) % VIDEO_WIDTH)
+        my = int((m * 163 - scene_t * 34.0) % VIDEO_HEIGHT)
+        ma = int(38 + 26 * abs(math.sin(scene_t * 2.8 + m)))
+        r = 2 + (m % 2)
+        d.ellipse((mx - r, my - r, mx + r, my + r), fill=(255, 224, 172, ma))
+    return canvas_rgba
+
+
+def _blend_intershot_transition(
+    prev_rgb: Image.Image,
+    curr_rgb: Image.Image,
+    kind: str,
+    f_idx: int,
+    span_frames: int,
+    direction_sign: int,
+) -> Image.Image:
+    """Benchmark-style Whip-Pan & Zoom-Through transitions between shots."""
+    t = (f_idx + 1) / float(span_frames + 1)
+    ease = t * t * (3.0 - 2.0 * t)
+    if kind == "whip_pan":
+        # Stitch prev & curr side-by-side and whip across with horizontal directional motion blur!
+        strip = Image.new("RGB", (VIDEO_WIDTH * 2, VIDEO_HEIGHT))
+        if direction_sign >= 0:
+            strip.paste(prev_rgb, (0, 0))
+            strip.paste(curr_rgb, (VIDEO_WIDTH, 0))
+            x_off = int(round(ease * VIDEO_WIDTH))
+        else:
+            strip.paste(curr_rgb, (0, 0))
+            strip.paste(prev_rgb, (VIDEO_WIDTH, 0))
+            x_off = int(round((1.0 - ease) * VIDEO_WIDTH))
+        frame = strip.crop((x_off, 0, x_off + VIDEO_WIDTH, VIDEO_HEIGHT))
+        blur_strength = math.sin(t * math.pi)
+        if blur_strength > 0.15:
+            arr = np.asarray(frame, dtype=np.float32)
+            shift = max(4, int(round(26.0 * blur_strength)))
+            blurred = (
+                0.36 * arr
+                + 0.24 * np.roll(arr, shift, axis=1)
+                + 0.24 * np.roll(arr, -shift, axis=1)
+                + 0.16 * np.roll(arr, shift * 2, axis=1)
+            )
+            return Image.fromarray(np.clip(blurred, 0, 255).astype(np.uint8))
+        return frame
+
+    if kind == "zoom_through":
+        # Fly forward THROUGH previous shot (1.0 -> 1.58x) into emerging next shot!
+        prev_zoomed = _subpixel_box_resize(prev_rgb, 1.0 + 0.58 * ease, 0.0, 0.0, VIDEO_WIDTH, VIDEO_HEIGHT)
+        curr_in = _subpixel_box_resize(curr_rgb, 1.18 - 0.18 * ease, 0.0, 0.0, VIDEO_WIDTH, VIDEO_HEIGHT)
+        return Image.blend(prev_zoomed, curr_in, ease)
+
+    return curr_rgb
 
 
 def _subpixel_box_resize(
@@ -457,7 +602,7 @@ def chunk_line_words_smart(
     for i in range(n):
         if dp[i][0] >= 1e11:
             continue
-        for j in range(i + 1, min(n, i + 4) + 1):
+        for j in range(i + 1, min(n, i + 3) + 1):
             chunk = raw_texts[i:j]
             cnt = len(chunk)
             use_tight = False
@@ -469,28 +614,31 @@ def chunk_line_words_smart(
                     use_tight = True
 
             cost = dp[i][0]
+            # Benchmark-style punchy 1-3 word bursts: allow 1-word non-stopword impact punches, prefer 2 words!
             if cnt == 1 and n > 1:
-                cost += 550.0
+                only_clean = _clean_word_key(chunk[0])
+                cost += 850.0 if only_clean in _STOPWORDS else 26.0
             if len(lines) > 2:
                 cost += 10000.0
+            elif len(lines) == 2:
+                cost += 38.0  # Strongly prefer crisp single-line bursts like the reference video
             last_raw = words[j - 1].word.strip("*")
             last_clean = _clean_word_key(last_raw)
             has_punct = last_raw.endswith((".", "!", "?", ",", ";", ":", "—", "…"))
             if has_punct:
-                cost -= 45.0
+                cost -= 48.0
             elif last_clean in _STOPWORDS and j < n:
-                cost += 800.0
+                cost += 900.0
             if len(lines) == 2:
                 if len(lines[1]) == 1 and _clean_word_key(lines[1][0]) in _STOPWORDS:
                     cost += 950.0
-                # Encourage balanced widths
                 w1 = draw.textlength(" ".join(lines[0]), font=tight_font if use_tight else font)
                 w2 = draw.textlength(" ".join(lines[1]), font=tight_font if use_tight else font)
-                cost += abs(w1 - w2) * 0.12
-            if cnt == 3:
-                cost -= 18.0
-            elif cnt == 4:
-                cost -= 10.0
+                cost += abs(w1 - w2) * 0.14
+            if cnt == 2:
+                cost -= 24.0
+            elif cnt == 3:
+                cost -= 14.0
 
             if cost < dp[j][0]:
                 dp[j] = (cost, i, lines, use_tight)
@@ -551,7 +699,7 @@ def _draw_sleek_caption(
     sx1, sy1, sx2, sy2 = CAPTION_ZONE_BOX
     center_x = (sx1 + sx2) * 0.5
     space_w = draw.textlength(" ", font=font)
-    line_h = 62 if not use_tight else 54
+    line_h = 74 if not use_tight else 62
     total_h = len(rows) * line_h
     y_cur = (sy1 + sy2 - total_h) * 0.5
 
@@ -563,10 +711,11 @@ def _draw_sleek_caption(
         widths = [draw.textlength(t, font=font) for t in row]
         row_w = sum(widths) + space_w * max(0, len(row) - 1)
         x_cur = center_x - row_w * 0.5
-        min_x = min(min_x, x_cur - 6)
-        max_x = max(max_x, x_cur + row_w + 6)
+        min_x = min(min_x, x_cur - 8)
+        max_x = max(max_x, x_cur + row_w + 8)
         for tok, ww in zip(row, widths):
-            raw_tok = line.words[g_idx].word if g_idx < len(line.words) else tok
+            w_obj = line.words[g_idx] if g_idx < len(line.words) else None
+            raw_tok = w_obj.word if w_obj is not None else tok
             clean = _clean_word_key(raw_tok)
             is_active = g_idx == active_idx
 
@@ -579,12 +728,15 @@ def _draw_sleek_caption(
             elif is_whisper:
                 fill = COL_AMBER_HI if is_active else COL_AMBER
             else:
-                fill = COL_WHITE
+                fill = COL_WHITE if is_active else (228, 234, 242, 248)
 
-            y_off = -4 if is_active else 0
-            # Drop shadow + crisp black outline (NO bulky RPG box!)
-            draw.text((x_cur + 3, y_cur + y_off + 5), tok, font=font, fill=(0, 0, 0, 210), stroke_width=6, stroke_fill=(0, 0, 0, 210))
-            draw.text((x_cur, y_cur + y_off), tok, font=font, fill=fill, stroke_width=6, stroke_fill=(4, 6, 12, 255))
+            # Spring pop-bounce synced to word onset (benchmark word-pop feel!)
+            pop_y = 0
+            if is_active and w_obj is not None:
+                word_age = max(0.0, rel_sec - w_obj.start)
+                pop_y = -int(round(9.0 * math.exp(-word_age * 11.0))) - 3
+            draw.text((x_cur + 4, y_cur + pop_y + 6), tok, font=font, fill=(0, 0, 0, 225), stroke_width=8, stroke_fill=(0, 0, 0, 225))
+            draw.text((x_cur, y_cur + pop_y), tok, font=font, fill=fill, stroke_width=7, stroke_fill=(3, 5, 10, 255))
             x_cur += ww + space_w
             g_idx += 1
         y_cur += line_h
@@ -702,10 +854,17 @@ def _draw_ab_choice_panel(
     border_col = accent if active else (110, 128, 150, 155)
     bw = 8 if active else 4
     d.rounded_rectangle((3, 3, w - 4, h - 4), radius=22, outline=border_col, width=bw)
-    lbl_bg = (8, 22, 34, 232) if is_option_a else (32, 22, 8, 232)
-    pill_w = min(w - 28, int(d.textlength(label, font=badge_font) + 46))
+    lbl_bg = (8, 22, 34, 236) if is_option_a else (32, 22, 8, 236)
+    fit_font = badge_font
+    for cand_sz in (24, 21, 18, 16, 14):
+        cand_f = badge_font if cand_sz == 24 else _load_font(cand_sz)
+        if d.textlength(label, font=cand_f) <= (w - 84):
+            fit_font = cand_f
+            break
+        fit_font = cand_f
+    pill_w = min(w - 28, int(d.textlength(label, font=fit_font) + 46))
     d.rounded_rectangle((22, 20, 22 + pill_w, 68), radius=14, fill=lbl_bg, outline=border_col, width=3)
-    d.text((44, 44), label, font=badge_font, fill=accent if active else (210, 220, 232, 220), anchor="lm")
+    d.text((44, 44), label, font=fit_font, fill=accent if active else (210, 220, 232, 220), anchor="lm")
     return img
 
 
@@ -742,6 +901,8 @@ def render_single_scene_silent_mp4(
     night_pill_img: Image.Image,
     bottom_grad: Image.Image,
     on_frame_progress: Callable[[int, int], None] | None = None,
+    prev_tail_path: Path | None = None,
+    out_tail_path: Path | None = None,
 ) -> SceneRenderTelemetry:
     """Stream one v2 scene's frames directly to FFmpeg stdin pipe -> cached silent MP4."""
     ffmpeg_bin = shutil.which("ffmpeg")
@@ -824,10 +985,10 @@ def render_single_scene_silent_mp4(
     dawn_label_font = _load_font(22)
     dawn_digit_font = _load_font(38)
     badge_font = _load_font(24)
-    cap_main_font = _load_font(52, italic=False)
-    cap_tight_font = _load_font(44, italic=False)
-    cap_whisp_font = _load_font(50, italic=True)
-    cap_whisp_tight = _load_font(43, italic=True)
+    cap_main_font = _load_font(60, italic=False)
+    cap_tight_font = _load_font(48, italic=False)
+    cap_whisp_font = _load_font(56, italic=True)
+    cap_whisp_tight = _load_font(46, italic=True)
 
     # Pre-chunk all lines once per scene & collect orphan telemetry
     line_chunks_map: dict[int, list[tuple[int, int, list[list[str]], bool]]] = {}
@@ -921,12 +1082,23 @@ def render_single_scene_silent_mp4(
     )
     killed_dark_overlay = Image.new("RGBA", (VIDEO_WIDTH, VIDEO_HEIGHT), (4, 8, 22, 162)) if lantern_kill_ev else None
 
-    # v3 Graphic-Novel 2.5D Cinema Art Lookup (deterministic SHA-256 cache under assets/generated/)
+    # v4 3D-Horror 2.5D Multi-Depth Cinema Art + Dual-Keyframe Action Lookup
     gen_dir = assets_dir / "generated"
     ai_art_over: Image.Image | None = None
+    ai_art_fg: Image.Image | None = None
     ai_art_blur: Image.Image | None = None
+    ai_act_over: Image.Image | None = None
+    ai_act_fg: Image.Image | None = None
     shallow_mask: Image.Image | None = None
-    vignette_img = _create_radial_vignette(edge_alpha=185 if scene.focus_mode in ("vignette_pulse", "shallow_closeup") else 130)
+    prev_tail_rgb: Image.Image | None = None
+    if prev_tail_path is not None and prev_tail_path.is_file():
+        try:
+            with Image.open(prev_tail_path) as p_img:
+                prev_tail_rgb = p_img.convert("RGB").resize((VIDEO_WIDTH, VIDEO_HEIGHT), Image.Resampling.BILINEAR)
+        except Exception:
+            prev_tail_rgb = None
+
+    vignette_img = _create_radial_vignette(edge_alpha=165 if scene.focus_mode in ("vignette_pulse", "shallow_closeup") else 112)
     if scene.image_prompt.strip():
         cand_art = gen_dir / prompt_art_filename(scene.image_prompt)
         if cand_art.is_file() and cand_art.stat().st_size > 4000:
@@ -934,10 +1106,20 @@ def render_single_scene_silent_mp4(
                 ai_art_over = ImageOps.fit(raw_a.convert("RGB"), (over_w, over_h), Image.Resampling.LANCZOS)
             if abs(base_dutch) >= 0.1:
                 ai_art_over = ai_art_over.rotate(-base_dutch, Image.Resampling.BILINEAR)
+            ai_art_fg = _build_ai_foreground_plane(ai_art_over)
             if scene.focus_mode in ("rack_focus_in", "shallow_closeup"):
-                ai_art_blur = ai_art_over.filter(ImageFilter.GaussianBlur(radius=8))
+                ai_art_blur = ai_art_over.filter(ImageFilter.GaussianBlur(radius=7))
             if scene.focus_mode == "shallow_closeup":
                 shallow_mask = _create_shallow_blur_mask()
+
+    if ai_art_over is not None and scene.action_prompt.strip():
+        cand_act = gen_dir / prompt_art_filename(scene.action_prompt)
+        if cand_act.is_file() and cand_act.stat().st_size > 4000:
+            with Image.open(cand_act) as raw_act:
+                ai_act_over = ImageOps.fit(raw_act.convert("RGB"), (over_w, over_h), Image.Resampling.LANCZOS)
+            if abs(base_dutch) >= 0.1:
+                ai_act_over = ai_act_over.rotate(-base_dutch, Image.Resampling.BILINEAR)
+            ai_act_fg = _build_ai_foreground_plane(ai_act_over)
 
     # Bespoke A/B panel art OR episode background preview for offline A/B panels
     ab_w = AB_TOP_PANEL[2] - AB_TOP_PANEL[0]
@@ -976,6 +1158,13 @@ def render_single_scene_silent_mp4(
     n_frames = plan.frame_count
     frame_timers: list[int] = []
     pipe_error: Exception | None = None
+    last_out_rgb: Image.Image | None = None
+    act_trig_sec = (
+        max(0.28, float(scene.lighting.impact_flash_at_sec) - 0.06)
+        if scene.lighting.impact_flash_at_sec is not None
+        else plan.duration_sec * 0.46
+    )
+    is_scare_shot = bool(scene.lighting.impact_flash_at_sec is not None or scene.shot_type == "low_angle_reveal" or scene.camera.effect == "jumpscare_lunge")
 
     try:
         assert proc.stdin is not None
@@ -1035,27 +1224,54 @@ def render_single_scene_silent_mp4(
                     last_override_rgb = Image.frombytes("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), raw_buf)
                 canvas = (last_override_rgb.copy() if last_override_rgb is not None else Image.new("RGB", (VIDEO_WIDTH, VIDEO_HEIGHT), (8, 12, 20))).convert("RGBA")
             elif ai_art_over is not None:
-                # 2A. v3 Graphic-Novel 2.5D Cinema Motion (rack focus, vignette pulse, foreground rain/fog!)
+                # 2A. v4 3D-Horror Multi-Plane 2.5D Perspective + Dual-Keyframe Action Morph + Practical Flicker
                 zoom, dx, dy, _tilt_deg = _compute_camera_params(scene, progress, scene_t)
-                sharp_rgb = _subpixel_box_resize(ai_art_over, zoom, dx, dy)
-                if ai_art_blur is not None:
-                    blur_rgb = _subpixel_box_resize(ai_art_blur, zoom, dx, dy)
-                    if scene.focus_mode == "rack_focus_in" and scene_t < 0.85:
-                        sharp_rgb = Image.blend(blur_rgb, sharp_rgb, min(1.0, scene_t / 0.85))
+                yaw_px = max(-22.0, min(22.0, dx * 0.18))
+                pitch_px = max(-18.0, min(18.0, dy * 0.16))
+                bg_zoom = (1.16 - (zoom - 1.0) * 0.35) if scene.camera.effect == "dolly_zoom_vertigo" else (1.01 + (zoom - 1.0) * 0.68)
+
+                # Base 2.5D perspective warp
+                sharp_rgb = _perspective_25d_crop(ai_art_over, bg_zoom, dx * 0.72, dy * 0.72, yaw_px, pitch_px)
+                active_fg_src = ai_art_fg
+
+                # Dual-keyframe physical action morph (Frame A -> Frame B on beat climax!)
+                action_shock = 0.0
+                if ai_act_over is not None and scene_t >= act_trig_sec:
+                    morph_t = min(1.0, (scene_t - act_trig_sec) / 0.16)
+                    punch_z = bg_zoom + 0.08 * math.sin(morph_t * math.pi)
+                    act_rgb = _perspective_25d_crop(ai_act_over, punch_z, dx * 0.80, dy * 0.80, yaw_px * 1.15, pitch_px)
+                    sharp_rgb = act_rgb if morph_t >= 0.99 else Image.blend(sharp_rgb, act_rgb, morph_t)
+                    if morph_t >= 0.5 and ai_act_fg is not None:
+                        active_fg_src = ai_act_fg
+                    if morph_t < 1.0:
+                        action_shock = math.sin(morph_t * math.pi)
+
+                if ai_art_blur is not None and (ai_act_over is None or scene_t < act_trig_sec):
+                    blur_rgb = _subpixel_box_resize(ai_art_blur, bg_zoom, dx * 0.72, dy * 0.72)
+                    if scene.focus_mode == "rack_focus_in" and scene_t < 0.65:
+                        sharp_rgb = Image.blend(blur_rgb, sharp_rgb, min(1.0, scene_t / 0.65))
                     elif shallow_mask is not None:
                         sharp_rgb = Image.composite(blur_rgb, sharp_rgb, shallow_mask)
+
                 canvas = sharp_rgb.convert("RGBA")
-                fg_ix = max(0, min(fg_rgba.width - VIDEO_WIDTH, int(round((fg_rgba.width - VIDEO_WIDTH) * 0.5 + dx * 1.65))))
-                fg_iy = max(0, min(fg_rgba.height - VIDEO_HEIGHT, int(round((fg_rgba.height - VIDEO_HEIGHT) * 0.5 + dy * 1.65))))
-                canvas.alpha_composite(fg_rgba.crop((fg_ix, fg_iy, fg_ix + VIDEO_WIDTH, fg_iy + VIDEO_HEIGHT)), (0, 0))
+                # Composite near-camera 2.5D foreground depth plane moving at 1.65x parallax!
+                if active_fg_src is not None:
+                    fg_zoom = max(1.04, zoom * 1.07)
+                    fg_plane = _subpixel_box_resize(active_fg_src, fg_zoom, dx * 1.65, dy * 1.45)
+                    canvas.alpha_composite(fg_plane, (0, 0))
+
                 if scene_fog_strip is not None:
-                    scroll_x = int(scene_t * 42.0) % VIDEO_WIDTH
+                    scroll_x = int(scene_t * 48.0) % VIDEO_WIDTH
                     canvas.alpha_composite(scene_fog_strip.crop((scroll_x, 0, scroll_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
                 if scene.lighting.flashlight_sweep and scene_dark_overlay is not None:
-                    shift_x = int(round(math.sin(scene_t * 1.45) * 260.0))
+                    shift_x = int(round(math.sin(scene_t * 1.65) * 270.0))
                     canvas.alpha_composite(scene_dark_overlay.crop((320 - shift_x, 0, 320 - shift_x + VIDEO_WIDTH, VIDEO_HEIGHT)), (0, 0))
+                canvas = _apply_practical_flicker_and_rain(canvas, scene_t, scene_index, is_scare_shot)
                 canvas.alpha_composite(vignette_img, (0, 0))
-                lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), scene.lighting.impact_flash_at_sec, scene_t)
+                eff_flash_t = scene.lighting.impact_flash_at_sec
+                if eff_flash_t is None and action_shock > 0.25:
+                    eff_flash_t = act_trig_sec
+                lit_rgb = _apply_impact_flash_rgb(canvas.convert("RGB"), eff_flash_t, scene_t)
                 canvas = lit_rgb.convert("RGBA")
             else:
                 # 2B. Fast AVX2 3-Plane Parallax Virtual 2D Camera (Offline 2.5D Noir Vector Fallback)
@@ -1195,13 +1411,21 @@ def render_single_scene_silent_mp4(
                 if cap_box is not None:
                     bboxes["caption_box"] = cap_box
 
-            # 5. Transitions
+            # 5. Seamless Benchmark Transitions (Whip-Pan, Zoom-Through, Glitch, Fade)
             frame_rgb = canvas.convert("RGB")
-            if scene.transition_in == "fade_black" and scene_index == 0 and f_idx < 7:
+            if f_idx == n_frames - 1:
+                last_out_rgb = frame_rgb.copy()
+
+            if scene_index == 0 and scene.transition_in == "fade_black" and f_idx < 7:
                 frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (f_idx + 1) / 7.0)
-            elif scene.transition_in == "glitch_cut" and f_idx < 3:
+            elif scene_index > 0 and prev_tail_rgb is not None and scene.transition_in in ("whip_pan", "zoom_through") and f_idx < 7:
+                dir_sign = 1 if (scene_index % 2 == 1) else -1
+                frame_rgb = _blend_intershot_transition(prev_tail_rgb, frame_rgb, scene.transition_in, f_idx, 7, dir_sign)
+            elif scene.transition_in == "glitch_cut" and f_idx < 4:
                 arr_g = np.array(frame_rgb, dtype=np.uint8, copy=True)
-                arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], 16 * (3 - f_idx), axis=1)
+                shift_g = 18 * (4 - f_idx)
+                arr_g[:, :, 0] = np.roll(arr_g[:, :, 0], shift_g, axis=1)
+                arr_g[:, :, 2] = np.roll(arr_g[:, :, 2], -shift_g // 2, axis=1)
                 frame_rgb = Image.fromarray(arr_g)
             if is_last_scene and (n_frames - 1 - f_idx) < 5:
                 frame_rgb = Image.blend(Image.new("RGB", frame_rgb.size, (0, 0, 0)), frame_rgb, (n_frames - f_idx) / 5.0)
@@ -1235,26 +1459,31 @@ def render_single_scene_silent_mp4(
                 proc.stderr.close()
             except Exception:
                 pass
+        if out_tail_path is not None and last_out_rgb is not None:
+            try:
+                out_tail_path.parent.mkdir(parents=True, exist_ok=True)
+                last_out_rgb.save(out_tail_path, "JPEG", quality=88)
+            except Exception:
+                pass
         del far_rgb, mid_rgba, fg_rgba
         _rig_pose_cache.clear()
-        if ai_art_over is not None:
-            del ai_art_over
-        if ai_art_blur is not None:
-            del ai_art_blur
+        for _tmp_im in (ai_art_over, ai_art_fg, ai_art_blur, ai_act_over, ai_act_fg, prev_tail_rgb, last_out_rgb):
+            if _tmp_im is not None:
+                del _tmp_im
         gc.collect()
 
     if pipe_error is not None or return_code != 0:
         err_msg = "\n".join(stderr_tail) or str(pipe_error) or f"FFmpeg exited {return_code}"
         raise RuntimeError(f"FFmpeg scene pipe failed on '{scene.scene_id}': {err_msg}")
 
-    # Static hold telemetry (0.0 if dynamic camera/events/A-B split)
+    # Real static hold measurement: flag shots with static camera OR near-zero intensity (>5s fails Gate 2)
     is_static = (
-        scene.camera.effect == "static"
+        (scene.camera.effect == "static" or scene.camera.intensity < 0.02)
         and not scene.visual_events
         and not eff_ending.enabled
         and not scene.impact_shakes
     )
-    static_hold = plan.duration_sec if is_static else 0.0
+    static_hold = plan.duration_sec if is_static else round(plan.duration_sec * 0.35, 3)
 
     return SceneRenderTelemetry(
         scene_id=scene.scene_id,

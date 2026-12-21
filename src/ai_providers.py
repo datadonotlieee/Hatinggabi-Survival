@@ -22,18 +22,19 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from PIL import Image, ImageEnhance, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 from src.schema import AISettings, StoryboardSubmission
 
 AI_SETTINGS_FILE = "studio_ai_settings.json"
-USER_AGENT = "hatinggabi-studio:0.3:local"
+USER_AGENT = "hatinggabi-studio:0.4:local"
 
 MASTER_HORROR_STYLE = (
-    "Dark atmospheric 2D horror graphic novel illustration, heavy hand-inked black shadows, "
-    "dramatic chiaroscuro rim lighting, deep midnight-navy slate-teal and crimson horror color grade, "
-    "volumetric rain and mist, Philippine provincial folklore noir aesthetic, cinematic thriller framing, "
-    "vertical 9:16 composition, no text, no watermark, no speech bubbles, no letters"
+    "Stylized 3D Unreal Engine 5 cinematic horror animation frame, ultra-detailed realistic wet textures, "
+    "strong volumetric practical light source (warm flickering tungsten lamp, crisp flashlight beam, or glowing rim light "
+    "carving bright highlights out of deep midnight shadows), high local contrast, realistic perspective and depth of field, "
+    "rain droplets and drifting mist, authentic Philippine provincial folklore horror thriller atmosphere, "
+    "vertical 9:16 portrait cinema framing, no text, no watermark, no subtitles, no UI, no speech bubbles"
 )
 
 _SECRET_FIELDS = (
@@ -170,55 +171,60 @@ def _strip_json_fences(raw: str) -> str:
 def _build_director_prompt(sub: StoryboardSubmission) -> str:
     choice_rule = ""
     if sub.continues_from_choice in ("A", "B"):
-        choice_rule = f'- Scene 1 opening line MUST include the exact phrase "Since you chose {sub.continues_from_choice}..." (Law 13).'
-    return f"""You are a horror Shorts cinematographer directing a vertical 9:16 Philippine folklore thriller ("Hatinggabi Survival").
-Convert the storyboard below into STRICT JSON ONLY with this shape:
+        choice_rule = f'- Scene 1 opening line MUST start with the exact phrase "Since you chose {sub.continues_from_choice}..." (Law 13).'
+    return f"""You are a master 3D horror Shorts cinematographer directing a fast-paced vertical 9:16 Philippine folklore thriller ("Hatinggabi Survival").
+Convert the storyboard below into STRICT JSON ONLY with this exact schema:
 {{
-  "title": "Short dramatic title",
+  "title": "Short gripping horror title",
   "scenes": [
     {{
       "scene_id": "shot_01_slug",
-      "background": "one of: highway_rusted_jeepney.png, tubuhan_sugarcane_field.png, nipa_hut_tin_roof.png, tin_ceiling_closeup.png, banana_grove_moonlit.png, barred_steel_window.png, barangay_street_lantern.png, sari_sari_midnight.png, cemetery_mausoleum_mist.png, abandoned_ward_corridor.png, provincial_bedroom_kulambo.png, mangrove_river_bridge.png, balete_forest_midnight.png, abandoned_chapel_corridor.png, provincial_highway_fog.png",
-      "shot_type": "one of: establishing_wide, medium_action, closeup_emotion, insert_detail, pov_dread, low_angle_reveal, ab_cliffhanger",
+      "background": "fallback bg, one of: highway_rusted_jeepney.png, tubuhan_sugarcane_field.png, nipa_hut_tin_roof.png, tin_ceiling_closeup.png, banana_grove_moonlit.png, barred_steel_window.png, barangay_street_lantern.png, sari_sari_midnight.png, cemetery_mausoleum_mist.png, abandoned_ward_corridor.png, provincial_bedroom_kulambo.png, mangrove_river_bridge.png, balete_forest_midnight.png, abandoned_chapel_corridor.png, provincial_highway_fog.png",
+      "shot_type": "one of: establishing_wide, pov_dread, insert_detail, over_shoulder, closeup_emotion, medium_action, low_angle_reveal, high_angle_stalk, ab_cliffhanger",
       "focus_mode": "one of: deep, rack_focus_in, shallow_closeup, vignette_pulse",
-      "camera": {{"effect": "one of: slow_push_in, crash_zoom, pan_left, pan_right, pan_tilt_up, dutch_tilt, handheld_tremor", "intensity": 0.08, "dutch_deg": 0.0}},
-      "lighting": {{"fog_density": 0.26, "flashlight_sweep": false, "darkness_level": 0.28, "impact_flash_at_sec": null}},
-      "image_prompt": "25-45 vivid visual words describing EXACT camera angle, character appearance/clothing, Philippine folklore setting, rain/lighting, NO text/letters",
+      "camera": {{"effect": "one of: slow_push_in, crash_zoom, dolly_zoom_vertigo, orbit_drift, pan_left, pan_right, pan_tilt_up, dutch_tilt, handheld_tremor, jumpscare_lunge", "intensity": 0.14, "dutch_deg": 0.0}},
+      "lighting": {{"fog_density": 0.24, "flashlight_sweep": false, "darkness_level": 0.18, "impact_flash_at_sec": null}},
+      "image_prompt": "35-55 vivid words describing a 3D Unreal-Engine-lit horror frame: EXACT camera lens & angle, practical light source (flickering bus dome lamp, flashlight beam, dashboard glow, moonlight shaft), wet textures, exact consistent survivor clothing/features OR macro prop detail, NO text/letters",
+      "action_prompt": "Leave empty '' on normal shots; on 3-5 key scare/discovery/climax shots ONLY, write 35-50 words keeping the EXACT same camera angle & setting as image_prompt but showing the sudden physical movement 1 second later (e.g. clawed hand emerging, creature lunging closer, eyes snapping open)",
       "characters": [{{"char_id": "lowercase_name_or_monster", "position": "left|center|right", "scale": 1.0, "expression": "neutral|dread|wide_panic|whisper_tense", "eye_target": "look_camera|look_up_roof|look_left|look_right", "prop": "none|lantern|flashlight|salt_pouch|warning_hand"}}],
-      "sfx_triggers": [{{"sfx_id": "one of: hoof_steps.wav, cane_rustle.wav, engine_stall.wav, distant_bell_toll.wav, eerie_cry_echo.wav, tin_roof_scratch.wav, wood_rafter_creak.wav, roof_breach_boom.wav, heavy_knock.wav, heartbeat.wav", "offset_sec": 0.2, "gain_db": -5.5}}],
+      "sfx_triggers": [{{"sfx_id": "one of: hoof_steps.wav, cane_rustle.wav, engine_stall.wav, distant_bell_toll.wav, eerie_cry_echo.wav, tin_roof_scratch.wav, wood_rafter_creak.wav, roof_breach_boom.wav, heavy_knock.wav, heartbeat.wav", "offset_sec": 0.15, "gain_db": -5.0}}],
       "ending_choice": {{
         "enabled": false,
-        "option_a_label": "[A] ...",
-        "option_b_label": "[B] ...",
+        "option_a_label": "[A] FULL SHORT ACTION PHRASE",
+        "option_b_label": "[B] FULL SHORT ACTION PHRASE",
         "cta_text": "COMMENT A OR B",
         "option_a_trigger_word": "word",
         "option_b_trigger_word": "word",
-        "sting_tail_sec": 1.2,
-        "panel_a_prompt": "vivid 25-word visual of Option A when enabled",
-        "panel_b_prompt": "vivid 25-word visual of Option B when enabled"
+        "sting_tail_sec": 1.25,
+        "panel_a_prompt": "vivid 35-word 3D horror action shot of Option A with cool cyan rim light when enabled",
+        "panel_b_prompt": "vivid 35-word 3D horror action shot of Option B with warm amber rim light when enabled"
       }},
       "dialogue": [{{
         "speaker": "narrator or lowercase character name",
         "is_narrator": true,
-        "text": "8-16 crisp spoken words preserving the story",
+        "text": "6-11 punchy spoken words (keep shots fast: 2.0-3.3 seconds per shot!)",
         "delivery": "baritone|urgent|whisper",
         "whisper_silence_cut": false,
-        "red_keywords": ["threat words only, NO stopwords"],
-        "cyan_keywords": ["option A keyword if final shot"],
-        "amber_keywords": ["option B keyword if final shot"],
-        "speed": 1.02,
-        "pause_after_sec": 0.16
+        "red_keywords": ["1-2 threat/horror words ONLY, NEVER stopwords"],
+        "cyan_keywords": ["option A action word on final shot"],
+        "amber_keywords": ["option B action word on final shot"],
+        "speed": 1.03,
+        "pause_after_sec": 0.10
       }}],
-      "transition_in": "none|fade_black|glitch_cut"
+      "transition_in": "fade_black on shot 1, then alternate whip_pan, zoom_through, glitch_cut, or none"
     }}
   ]
 }}
 
-Rules:
-- Direct 9 to 13 brisk shots (2.5-4.2s each, total 95-145 words).
-- NEVER repeat the same shot_type twice in a row. Keep named characters consistent across ALL shots.
-- Keep "is_narrator": true on all 2nd-person narration ("you", "your"); set false only on direct character speech.
-- If the story ends with a "decide: A or B" dilemma, make the final shot "shot_type": "ab_cliffhanger" with ending_choice.enabled=true and rich panel_a_prompt + panel_b_prompt.
+Cinematography Rules (CRITICAL):
+- Direct **14 to 18 fast-cutting shots** (6-11 words per shot, ~2.2-3.3s each, total 115-150 words) so the visual changes every 2-3 seconds!
+- **Literal Visual Matching:** Every spoken phrase MUST show its exact literal visual prop or action (e.g. if narration mentions a cracked bus mirror, use "insert_detail" macro close-up of the cracked mirror reflection; if overhead luggage rack, use "low_angle_reveal" looking up at the dark metal rack).
+- **Dynamic Camera Variety:** Cycle across `establishing_wide`, `pov_dread`, `insert_detail`, `over_shoulder`, `closeup_emotion`, `low_angle_reveal`, `high_angle_stalk`, `medium_action`. NEVER repeat the same `shot_type` or `camera.effect` twice in a row!
+- **High-Contrast Practical Lighting:** Every `image_prompt` MUST specify a bright focal light source (amber tungsten dome bulb, bright white flashlight cone, red brake light glow, lightning rim light) illuminating wet 3D surfaces so frames are NEVER flat dark silhouettes.
+- **Character Visual Lock:** Invent one specific Filipino survivor look (e.g. "young Filipino man in soaked dark-olive rain jacket" / "young Filipina woman in damp teal cardigan with ponytail") and one terrifying folklore creature anatomy, and repeat those exact descriptors in every shot they appear!
+- **Seamless Flow:** Use `zoom_through` when pushing from wide/medium into an `insert_detail` or `closeup_emotion`; use `whip_pan` when shifting look direction; use `glitch_cut` + `impact_flash_at_sec: 0.4` on jump-scares.
+- Keep `"is_narrator": true` on all 2nd-person narration ("you", "your"); set `false` ONLY on quoted in-universe character lines (and set `"delivery": "whisper"`, `"whisper_silence_cut": true` on hushed warning lines).
+- If the story ends with a choice ("Now decide: A or B"), make the final shot `"shot_type": "ab_cliffhanger"` with `ending_choice.enabled=true`, complete un-truncated `[A]`/`[B]` labels (<=42 chars), and vivid `panel_a_prompt` + `panel_b_prompt`.
 {choice_rule}
 
 Title hint: {sub.title or "Untitled"}
@@ -321,8 +327,10 @@ def _save_normalized_9x16(raw_bytes: bytes, out_path: Path) -> bool:
         with Image.open(io.BytesIO(raw_bytes)) as img:
             rgb = img.convert("RGB")
             fitted = ImageOps.fit(rgb, (1080, 1920), Image.Resampling.LANCZOS)
-            fitted = ImageEnhance.Contrast(fitted).enhance(1.08)
-            fitted = ImageEnhance.Color(fitted).enhance(0.92)
+            fitted = ImageEnhance.Contrast(fitted).enhance(1.10)
+            fitted = ImageEnhance.Brightness(fitted).enhance(1.04)
+            fitted = ImageEnhance.Color(fitted).enhance(0.95)
+            fitted = fitted.filter(ImageFilter.UnsharpMask(radius=1.1, percent=115, threshold=2))
             out_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = out_path.with_suffix(".tmp.png")
             fitted.save(tmp, "PNG", optimize=True)
@@ -332,14 +340,55 @@ def _save_normalized_9x16(raw_bytes: bytes, out_path: Path) -> bool:
         return False
 
 
+def _http_multipart(url: str, fields: list[tuple[str, str]], headers: dict[str, str], timeout: int = 35) -> tuple[int, bytes, str]:
+    boundary = "----HatinggabiStudioBoundary9x16"
+    parts: list[bytes] = []
+    for k, v in fields:
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8"))
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    body = b"".join(parts)
+    hdrs = {"User-Agent": USER_AGENT, "Content-Type": f"multipart/form-data; boundary={boundary}"}
+    hdrs.update(headers)
+    req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return int(resp.status), resp.read(), str(resp.headers.get("Content-Type", ""))
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), exc.read() or b"", str(exc.headers.get("Content-Type", "") if exc.headers else "")
+
+
 def _gen_cloudflare_flux(full_prompt: str, settings: AISettings, seed: int) -> bytes | None:
     if not (settings.cf_account_id.strip() and settings.cf_api_token.strip()):
         return None
-    url = f"https://api.cloudflare.com/client/v4/accounts/{settings.cf_account_id.strip()}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    acct = settings.cf_account_id.strip()
+    auth = {"Authorization": f"Bearer {settings.cf_api_token.strip()}"}
+    clean_seed = str(int(seed) % 2147483647)
+
+    # 1. Primary: FLUX.2 [klein] 9B & 4B — native 9:16 portrait (576x1024), deterministic seed, AAA 3D lighting
+    for model_9x16 in ("@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-2-klein-4b"):
+        url_m = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model_9x16}"
+        code, body, ctype = _http_multipart(
+            url_m,
+            [("prompt", full_prompt[:2000]), ("width", "576"), ("height", "1024"), ("steps", "4"), ("seed", clean_seed)],
+            headers=auth,
+            timeout=35,
+        )
+        if code == 200:
+            if "image/" in ctype.lower():
+                return body
+            try:
+                b64 = json.loads(body.decode("utf-8")).get("result", {}).get("image")
+                if b64:
+                    return base64.b64decode(b64)
+            except Exception:
+                pass
+
+    # 2. Fallback: FLUX.1-schnell (8 steps max quality; NOTE: schema forbids 'seed' property!)
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/black-forest-labs/flux-1-schnell"
     code, body, ctype = _http_json(
         url,
-        {"prompt": full_prompt, "steps": 4, "seed": int(seed) % 2147483647},
-        headers={"Authorization": f"Bearer {settings.cf_api_token.strip()}"},
+        {"prompt": full_prompt[:2000], "steps": 8},
+        headers=auth,
         timeout=35,
     )
     if code != 200:

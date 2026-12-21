@@ -190,13 +190,16 @@ def forge_episode_assets(
 
     art_jobs: list[tuple[str, int]] = []
     seen_art: set[str] = set()
+    ep_base_seed = 4200 + script.night_number * 131
     if ai_settings and ai_settings.art_mode == "auto_free_ai" and image_provider_order(ai_settings):
         for si, sc in enumerate(script.scenes):
-            for pr in (sc.image_prompt, sc.ending_choice.panel_a_prompt, sc.ending_choice.panel_b_prompt):
+            shot_seed = ep_base_seed + si * 17
+            for pr in (sc.image_prompt, sc.action_prompt, sc.ending_choice.panel_a_prompt, sc.ending_choice.panel_b_prompt):
                 clean = (pr or "").strip()
                 if clean and clean not in seen_art:
                     seen_art.add(clean)
-                    art_jobs.append((clean, 1000 + script.night_number * 97 + si * 31 + len(art_jobs)))
+                    # Keep paired image_prompt & action_prompt on identical shot_seed for visual continuity!
+                    art_jobs.append((clean, shot_seed))
 
     total_items = max(1, len(bgs) + len(chars) + len(sfxs) + len(art_jobs))
     done = 0
